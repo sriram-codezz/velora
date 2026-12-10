@@ -206,15 +206,155 @@ select {
   box-shadow: 0 0 16px rgba(255, 42, 133, 0.45);
 }
 
+.rail-btn.rail-ai-btn,
+.rail-btn.rail-theme-btn {
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--sidebar-active-text);
+}
+
+.rail-btn.rail-ai-btn:hover,
+.rail-btn.rail-theme-btn:hover {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: 0 0 14px var(--cursor-glow);
+}
+
 .sidebar-nav-pill.is-ai-active {
-  background: var(--accent-soft);
-  color: var(--accent-soft-text);
+  background: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
+  border-color: transparent;
+  box-shadow: 0 4px 14px var(--cursor-glow);
+}
+
+.sidebar-nav-pill.ai-sidebar-pill,
+.sidebar-nav-pill.theme-sidebar-pill {
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface-bg));
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-nav-pill.ai-sidebar-pill:hover,
+.sidebar-nav-pill.theme-sidebar-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent-soft) 88%, var(--surface-bg));
+}
+
+.sidebar-pill-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-ai-tag {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.sidebar-nav-pill.is-ai-active .sidebar-ai-tag {
+  background: var(--accent-text);
+  color: var(--accent);
+}
+
+.theme-swatches-mini {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.swatch-dot-mini {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--surface-bg);
+  margin-left: -3px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+}
+
+.swatch-dot-mini:first-child {
+  margin-left: 0;
 }
 
 .topbar-chip.ai-cta-chip {
   position: relative;
-  gap: 5px;
+  gap: 6px;
+  padding: 6px 12px;
+  max-width: none;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 44%, var(--border-strong));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 16%, var(--surface-bg)) 0%,
+    var(--accent-soft) 100%
+  );
+  color: var(--accent-soft-text);
+  box-shadow: 0 3px 12px var(--cursor-glow);
+}
+
+.topbar-chip.ai-cta-chip:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px var(--cursor-glow);
+}
+
+.topbar-chip.ai-cta-chip.is-on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+  box-shadow: 0 6px 18px var(--cursor-glow);
+}
+
+.ai-ready-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  flex-shrink: 0;
+}
+
+.topbar-chip.ai-cta-chip.is-on .ai-ready-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28);
+}
+
+.topbar-chip.theme-cta-chip {
+  gap: 6px;
+  padding: 6px 11px;
+  max-width: none;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 30%, var(--border-strong));
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.topbar-chip.theme-cta-chip:hover {
+  border-color: var(--accent);
+  background: var(--surface-bg);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px var(--cursor-glow);
+}
+
+.topbar-chip.theme-cta-chip.is-animated-theme {
+  background: linear-gradient(
+    135deg,
+    var(--surface-elevated) 0%,
+    color-mix(in srgb, var(--accent-soft) 72%, var(--surface-bg)) 100%
+  );
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border-strong));
 }
 
 .ai-issue-dot {
@@ -2056,7 +2196,17 @@ select {
   .studio-sidebar {
     width: 184px;
   }
-  .topbar-chip span:not(.chip-dot) {
+  .topbar-chip:not(.ai-cta-chip):not(.theme-cta-chip) span:not(.chip-dot) {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar-chip.ai-cta-chip .cta-label,
+  .topbar-chip.theme-cta-chip .cta-label {
+    font-size: 11px;
+  }
+  .topbar-chip.theme-cta-chip .theme-swatches-mini {
     display: none;
   }
 }

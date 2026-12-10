@@ -812,18 +812,18 @@ export function App() {
                 <Cpu size={17} />
               </button>
               <button
-                className={`rail-btn ${aiOpen ? 'active' : ''}`}
+                className={`rail-btn rail-ai-btn ${aiOpen ? 'active' : ''}`}
                 onClick={() => setAiOpen((v) => !v)}
-                title="AI Code Assistant (Ctrl+Shift+A)"
+                title="AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
               >
                 <Bot size={17} />
               </button>
             </div>
             <div className="rail-bottom">
               <button
-                className="rail-btn"
+                className="rail-btn rail-theme-btn"
                 onClick={() => setThemeModalOpen(true)}
-                title="Themes"
+                title="Themes & Cursor Studio (10 Themes)"
               >
                 <Palette size={17} />
               </button>
@@ -975,9 +975,18 @@ export function App() {
                 <Cpu size={14} />
                 <span>All Languages ({LANGUAGES.length})</span>
               </button>
-              <button className="sidebar-nav-pill" onClick={() => setThemeModalOpen(true)}>
+              <button
+                className="sidebar-nav-pill theme-sidebar-pill"
+                onClick={() => setThemeModalOpen(true)}
+                title="Browse 10 Themes & Animated Cursors"
+              >
                 <Palette size={14} />
-                <span>Theme: {activeTheme.name}</span>
+                <span className="sidebar-pill-label">Theme: {activeTheme.name}</span>
+                <span className="theme-swatches-mini" aria-hidden="true">
+                  {activeTheme.previewSwatches.map((hex, i) => (
+                    <span key={i} className="swatch-dot-mini" style={{ background: hex }} />
+                  ))}
+                </span>
               </button>
               <button
                 className="sidebar-nav-pill"
@@ -987,11 +996,15 @@ export function App() {
                 <span>Built-in HTML Browser</span>
               </button>
               <button
-                className={`sidebar-nav-pill ${aiOpen ? 'is-ai-active' : ''}`}
+                className={`sidebar-nav-pill ai-sidebar-pill ${aiOpen ? 'is-ai-active' : ''}`}
                 onClick={() => setAiOpen((v) => !v)}
+                title="Open AI Copilot & Error Debugger (Ctrl+Shift+A)"
               >
                 <Bot size={14} />
-                <span>AI Copilot &amp; Debugger</span>
+                <span className="sidebar-pill-label">AI Copilot</span>
+                <span className="sidebar-ai-tag">
+                  {aiIssues.length > 0 ? `${aiIssues.length} err` : 'AI'}
+                </span>
               </button>
             </div>
 
@@ -1123,24 +1136,31 @@ export function App() {
                 onClick={() => setAiOpen((v) => !v)}
                 title="AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
               >
-                <Bot size={13} />
-                <span>AI Assist</span>
-                {aiIssues.length > 0 && (
+                <Bot size={14} />
+                <span className="cta-label">AI Assist</span>
+                {aiIssues.length > 0 ? (
                   <span className="ai-issue-dot">{aiIssues.length}</span>
+                ) : (
+                  <span className="ai-ready-dot" aria-hidden="true" />
                 )}
               </button>
 
               <button
-                className="topbar-chip"
-                onClick={cycleTheme}
+                className={`topbar-chip theme-cta-chip ${activeTheme.animated ? 'is-animated-theme' : ''}`}
+                onClick={() => setThemeModalOpen(true)}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setThemeModalOpen(true);
+                  cycleTheme();
                 }}
-                title="Click to cycle theme • Open Themes"
+                title="Open Theme & Cursor Gallery (Right-click to quick cycle)"
               >
-                <Palette size={13} />
-                <span>{activeTheme.name}</span>
+                <Palette size={14} />
+                <span className="cta-label">Themes</span>
+                <span className="theme-swatches-mini" aria-hidden="true">
+                  {activeTheme.previewSwatches.map((hex, i) => (
+                    <span key={i} className="swatch-dot-mini" style={{ background: hex }} />
+                  ))}
+                </span>
               </button>
 
               <button

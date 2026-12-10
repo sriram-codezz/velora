@@ -566,6 +566,12 @@ app.post('/api/sessions', async (req, res) => {
 
   try {
     if (process.env.VERCEL && lang !== 'javascript' && lang !== 'typescript') {
+      const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+        ? req.headers['x-vercel-oidc-token'].trim()
+        : '';
+      if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
+        process.env.VERCEL_OIDC_TOKEN = headerOidc;
+      }
       const immediate = await executeInVercelSandbox({
         language: lang,
         code,
@@ -791,6 +797,12 @@ app.post('/api/execute', async (req, res) => {
     getSandboxRuntimes()[lang]
   ) {
     try {
+      const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+        ? req.headers['x-vercel-oidc-token'].trim()
+        : '';
+      if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
+        process.env.VERCEL_OIDC_TOKEN = headerOidc;
+      }
       const sbResult = await executeInVercelSandbox({
         language: lang,
         code,

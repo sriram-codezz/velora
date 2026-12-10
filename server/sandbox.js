@@ -173,7 +173,7 @@ export async function executeInVercelSandbox({
     };
   }
 
-  const { Sandbox } = await import('@vercel/sandbox');
+  const { Sandbox } = await import('./vercel-sandbox-sdk.mjs');
   const baseSandboxName = (process.env.VERCEL_SANDBOX_BASE || DEFAULT_BASE_SANDBOX).trim();
 
   const commonOpts = {

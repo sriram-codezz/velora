@@ -170,7 +170,7 @@ async function runCompilerSyntaxCheck(language, code) {
 
   let wd = null;
   try {
-    wd = await mkdtemp(path.join(tmpdir(), 'nexcode-ai-'));
+    wd = await mkdtemp(path.join(tmpdir(), 'velora-ai-'));
     if (language === 'c') {
       await writeFile(path.join(wd, 'main.c'), code, 'utf8');
       const r = await execFileAsync('gcc', ['-fsyntax-only', '-Wall', 'main.c'], wd);
@@ -615,7 +615,7 @@ function generateSampleStdin(language, code) {
     return '5\n1 2 3 4 5';
   }
   if (language === 'sql') return '';
-  return 'nexcode\n5';
+  return 'velora\n5';
 }
 
 async function callGeminiApi({ apiKey, mode, prompt, language, code, selectedCode, lastStderr, filename, history = [] }) {
@@ -624,7 +624,7 @@ async function callGeminiApi({ apiKey, mode, prompt, language, code, selectedCod
   )}`;
 
   const systemText = [
-    'You are nexcode AI Copilot, a concise, accurate coding assistant inside a multi-language IDE.',
+    'You are velora AI Copilot, a concise, accurate coding assistant inside a multi-language IDE.',
     'Keep explanations crisp, actionable, and reference exact 1-based line numbers from the provided file.',
     'When fixing or rewriting code, provide a single clean fenced code block in the target language containing the complete updated file so the user can apply it with one click.',
   ].join(' ');
@@ -696,7 +696,7 @@ async function callVercelAiGateway({
 }) {
   const model = (process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash').trim();
   const systemText = [
-    'You are nexcode AI Copilot, a concise, accurate coding assistant inside a multi-language IDE.',
+    'You are velora AI Copilot, a concise, accurate coding assistant inside a multi-language IDE.',
     'Keep explanations crisp, actionable, and reference exact 1-based line numbers from the provided file.',
     'When fixing or rewriting code, provide a single clean fenced code block in the target language containing the complete updated file so the user can apply it with one click.',
   ].join(' ');
@@ -838,7 +838,7 @@ export async function assistWithCode(payload) {
     }
   }
 
-  // Built-in offline nexcode AI assistant
+  // Built-in offline velora AI assistant
   const q = prompt.toLowerCase();
 
   if (mode === 'spot-errors' || (mode === 'assist' && /\b(error|bug|issue|spot|check|lint|wrong|broken)\b/.test(q))) {
@@ -847,7 +847,7 @@ export async function assistWithCode(payload) {
       replyMarkdown: scan.replyMarkdown,
       issues: scan.issues,
       suggestedCode: firstFix,
-      provider: 'nexcode-local',
+      provider: 'velora-local',
     };
   }
 
@@ -864,7 +864,7 @@ export async function assistWithCode(payload) {
           (firstFix ? '\n\nI prepared an automatic fix — click **Apply Quick Fix** to update your editor.' : ''),
         issues: scan.issues,
         suggestedCode: firstFix,
-        provider: 'nexcode-local',
+        provider: 'velora-local',
       };
     }
     return {
@@ -874,7 +874,7 @@ export async function assistWithCode(payload) {
           ? `Last stderr:\n\`\`\`\n${lastStderr.trim()}\n\`\`\`\nCheck your program's **stdin** input format or runtime edge cases (null values, array bounds, division by zero).`
           : `Your syntax and compiler check passed cleanly. Run the program (**Ctrl+Enter**) if you want me to inspect a runtime output or error!`),
       issues: [],
-      provider: 'nexcode-local',
+      provider: 'velora-local',
     };
   }
 
@@ -883,7 +883,7 @@ export async function assistWithCode(payload) {
     return {
       replyMarkdown: exp.replyMarkdown,
       issues: scan.issues,
-      provider: 'nexcode-local',
+      provider: 'velora-local',
     };
   }
 
@@ -896,7 +896,7 @@ export async function assistWithCode(payload) {
         `Click **Load Sample Stdin** below (or switch to Side-by-Side I/O) to test this input right away.`,
       issues: scan.issues,
       suggestedStdin: sample,
-      provider: 'nexcode-local',
+      provider: 'velora-local',
     };
   }
 

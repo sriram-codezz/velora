@@ -70,13 +70,16 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
     }
   }, [ioMode, isRunning]);
 
-  // Keep scrolled to bottom as output streams
+  // Keep scrolled to bottom and keep interactive terminal focused as output streams
   useEffect(() => {
     const el = terminalScrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [segments, pendingInput, isRunning]);
+    if (ioMode === 'interactive' && isRunning) {
+      hiddenInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [segments, pendingInput, isRunning, ioMode]);
 
   const handleCopyOutput = async () => {
     const text =
@@ -172,7 +175,11 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
             </span>
           )}
 
-          {isRunning && <span className="status-badge info">Running...</span>}
+          {isRunning && (
+            <span className="status-badge info">
+              {ioMode === 'interactive' ? 'Running • Type input below' : 'Running...'}
+            </span>
+          )}
 
           {!isRunning && result && (
             <>

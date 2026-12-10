@@ -46,6 +46,7 @@ import {
 import { IOPanel } from './components/IOPanel';
 import { BuiltInBrowser } from './components/BuiltInBrowser';
 import { StudioLogo } from './components/StudioLogo';
+import { StartupSplash } from './components/StartupSplash';
 import { MouseCursorOverlay } from './components/MouseCursorOverlay';
 
 const CodeEditorPane = lazy(() =>
@@ -70,8 +71,8 @@ const STORAGE_FILES_KEY = 'cstudio.files.v1';
 const STORAGE_ACTIVE_KEY = 'cstudio.activeFileId.v1';
 const STORAGE_THEME_KEY = 'cstudio.themeId.v1';
 const STORAGE_STDIN_KEY = 'cstudio.stdin.v1';
-const STORAGE_AI_KEY = 'nexcode.ai.apiKey.v1';
-const STORAGE_FX_KEY = 'nexcode.fx.enabled.v1';
+const STORAGE_AI_KEY = 'velora.ai.apiKey.v1';
+const STORAGE_FX_KEY = 'velora.fx.enabled.v1';
 
 function loadSavedFiles(): WorkspaceFile[] {
   try {
@@ -137,6 +138,8 @@ export function App() {
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [splashOpen, setSplashOpen] = useState(true);
+  const handleFinishSplash = useCallback(() => setSplashOpen(false), []);
 
   const [aiOpen, setAiOpen] = useState(false);
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
@@ -720,7 +723,11 @@ export function App() {
         {/* Optional Leftmost Icon Rail (Ref 3 Obsidian Dock style) */}
         {showDualRail && (
           <aside className="studio-icon-rail" aria-label="Quick Rail">
-            <div className="rail-brand" title="nexcode — Run any language. Anywhere.">
+            <div
+              className="rail-brand clickable-brand"
+              title="velora — Click to replay Founder intro"
+              onClick={() => setSplashOpen(true)}
+            >
               <StudioLogo size={34} variant="app-icon" />
             </div>
             <div className="rail-icons">
@@ -776,12 +783,16 @@ export function App() {
         {sidebarOpen && (
           <aside className="studio-sidebar">
             <div className="sidebar-header">
-              <div className="brand-lockup">
+              <div
+                className="brand-lockup clickable-brand"
+                onClick={() => setSplashOpen(true)}
+                title="velora — Click to replay Founder intro"
+              >
                 <span className="brand-badge">
                   <StudioLogo size={30} variant="circle" />
                 </span>
                 <div className="brand-text-col">
-                  <div className="brand-name">nexcode</div>
+                  <div className="brand-name">velora</div>
                   <div className="brand-sub">Run any language. Anywhere.</div>
                 </div>
               </div>
@@ -974,9 +985,13 @@ export function App() {
                   >
                     <PanelLeft size={15} />
                   </button>
-                  <div className="topbar-brand-mini" title="nexcode — Run any language. Anywhere.">
+                  <div
+                    className="topbar-brand-mini clickable-brand"
+                    title="velora — Click to replay Founder intro"
+                    onClick={() => setSplashOpen(true)}
+                  >
                     <StudioLogo size={22} variant="circle" />
-                    <span>nexcode</span>
+                    <span>velora</span>
                   </div>
                 </>
               )}
@@ -1396,6 +1411,8 @@ export function App() {
           />
         )}
       </Suspense>
+      {/* Unique Velora Founder Startup Animation */}
+      <StartupSplash open={splashOpen} onFinish={handleFinishSplash} />
       {/* Bespoke Theme Cursor & Touch EFX Overlay */}
       <MouseCursorOverlay
         enabled={fxEnabled}

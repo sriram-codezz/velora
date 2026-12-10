@@ -137,7 +137,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           </span>
           <div>
             <div className="ai-title-row">
-              <span className="ai-title">nexcode AI</span>
+              <span className="ai-title">velora AI</span>
               <span className={`ai-engine-pill ${hasCloudAi ? 'cloud' : 'local'}`}>
                 {engineLabel}
               </span>
@@ -336,7 +336,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             return (
               <div key={msg.id} className={`ai-msg ai-msg-${msg.role}`}>
                 <div className="ai-msg-meta">
-                  <span>{msg.role === 'user' ? 'You' : 'nexcode AI'}</span>
+                  <span>{msg.role === 'user' ? 'You' : 'velora AI'}</span>
                   <span className="ai-msg-time">{msg.timestamp}</span>
                 </div>
 

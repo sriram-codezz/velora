@@ -11,8 +11,10 @@ import * as esbuild from 'esbuild';
 import { assistWithCode } from './ai.js';
 import {
   executeInVercelSandbox,
+  getSandboxByName,
   getSandboxRuntimes,
   isSandboxEnabled,
+  startSandboxInteractiveSession,
 } from './sandbox.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +33,7 @@ const PTY_RUNNER_PATH = path.join(tmpdir(), 'c-studio-pty-runner.py');
 const MAX_BIN_CACHE_ENTRIES = 24;
 const binCacheMap = new Map(); // hash -> { dir, cmd, args, compileTimeMs, compileWarnings }
 const interactiveSessions = new Map();
+const sandboxSessionMeta = new Map();
 
 const PTY_RUNNER_PY = `import os, pty, select, signal, subprocess, sys, termios
 
@@ -565,21 +568,53 @@ app.post('/api/sessions', async (req, res) => {
   }
 
   try {
-    if (process.env.VERCEL && lang !== 'javascript' && lang !== 'typescript') {
+    if (process.env.VERCEL) {
       const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
         ? req.headers['x-vercel-oidc-token'].trim()
         : '';
       if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
         process.env.VERCEL_OIDC_TOKEN = headerOidc;
       }
-      const immediate = await executeInVercelSandbox({
+
+      // Fast path for non-interactive JS/TS in Function
+      const needsInteractiveStdin = /\b(readline|process\.stdin|prompt\s*\()\b/.test(code);
+      if ((lang === 'javascript' || lang === 'typescript') && !needsInteractiveStdin) {
+        const prep = await prepareExecution(lang, code);
+        if (prep.compileError) return res.json({ immediate: prep.compileError });
+        const execResult = await runProcess(prep.cmd, prep.args, { cwd: prep.cwd, stdin });
+        if (prep.cleanupWorkDir) {
+          await rm(prep.cleanupWorkDir, { recursive: true, force: true }).catch(() => {});
+        }
+        return res.json({
+          immediate: {
+            ...execResult,
+            compileTimeMs: prep.compileTimeMs ?? 0,
+            compileWarnings: prep.compileWarnings || '',
+            errorLines: parseErrorLines(execResult.stderr, prep.sourceName),
+          },
+        });
+      }
+
+      // True Programiz-style interactive PTY session inside warm Velora Cloud Sandbox
+      const sbxSession = await startSandboxInteractiveSession({
         language: lang,
         code,
-        stdin,
         extractJavaClassName,
         parseErrorLines,
       });
-      return res.json({ immediate });
+
+      if (sbxSession.immediate) {
+        return res.json({ immediate: sbxSession.immediate });
+      }
+
+      sandboxSessionMeta.set(sbxSession.sessionId, {
+        sourceName: sbxSession.sourceName,
+        compileWarnings: sbxSession.compileWarnings,
+        startTime: performance.now(),
+      });
+      setTimeout(() => sandboxSessionMeta.delete(sbxSession.sessionId), 120_000);
+
+      return res.json({ sessionId: sbxSession.sessionId });
     }
 
     const prep = await prepareExecution(lang, code);
@@ -709,60 +744,222 @@ app.post('/api/sessions', async (req, res) => {
   }
 });
 
-app.get('/api/sessions/:id/stream', (req, res) => {
-  const session = interactiveSessions.get(req.params.id);
-  if (!session) {
+app.get('/api/sessions/:id/stream', async (req, res) => {
+  const id = req.params.id;
+  const session = interactiveSessions.get(id);
+  if (session) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    for (const ev of session.events) {
+      res.write(`data: ${JSON.stringify(ev)}\n\n`);
+    }
+
+    if (session.exited) {
+      res.end();
+      return;
+    }
+
+    session.clients.add(res);
+    req.on('close', () => {
+      session.clients.delete(res);
+    });
+    return;
+  }
+
+  const sep = id.indexOf('__');
+  if (sep <= 0 || !isSandboxEnabled()) {
     return res.status(404).end();
   }
+
+  const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+    ? req.headers['x-vercel-oidc-token'].trim()
+    : '';
+  if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
+    process.env.VERCEL_OIDC_TOKEN = headerOidc;
+  }
+
+  const sandboxName = id.slice(0, sep);
+  const runId = id.slice(sep + 2);
+  const runDir = `/tmp/vrun_${runId}`;
+  const meta = sandboxSessionMeta.get(id);
+  const startTime = meta?.startTime ?? performance.now();
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
-  for (const ev of session.events) {
-    res.write(`data: ${JSON.stringify(ev)}\n\n`);
-  }
-
-  if (session.exited) {
-    res.end();
-    return;
-  }
-
-  session.clients.add(res);
+  let closed = false;
   req.on('close', () => {
-    session.clients.delete(res);
+    closed = true;
   });
+
+  try {
+    const sandbox = await getSandboxByName(sandboxName);
+    if (meta?.compileWarnings) {
+      res.write(`data: ${JSON.stringify({ type: 'data', text: meta.compileWarnings + '\n' })}\n\n`);
+    }
+
+    const tailCmd = await sandbox.runCommand({
+      cmd: 'python3',
+      args: ['-u', '/tmp/_velora_pty_tail.py', runDir],
+      detached: true,
+    });
+
+    let totalOut = '';
+    let sentExit = false;
+    let carry = '';
+
+    for await (const log of tailCmd.logs()) {
+      if (closed) break;
+      const chunk = carry + String(log.data || '').replace(/\r\n/g, '\n');
+      carry = '';
+
+      const markerIdx = chunk.indexOf('\n__VELORA_EXIT__:');
+      if (markerIdx !== -1) {
+        const before = chunk.slice(0, markerIdx);
+        if (before) {
+          totalOut += before;
+          res.write(`data: ${JSON.stringify({ type: 'data', text: before })}\n\n`);
+        }
+        const afterMarker = chunk.slice(markerIdx + '\n__VELORA_EXIT__:'.length).trim();
+        let exitMeta = { exitCode: 0, timedOut: false, stopped: false };
+        try {
+          exitMeta = JSON.parse(afterMarker);
+        } catch {
+          // ignore parse errors
+        }
+        sentExit = true;
+        res.write(
+          `data: ${JSON.stringify({
+            type: 'exit',
+            exitCode: exitMeta.exitCode ?? 0,
+            durationMs: Math.round(performance.now() - startTime),
+            timedOut: Boolean(exitMeta.timedOut),
+            stopped: Boolean(exitMeta.stopped),
+            errorLines: parseErrorLines(totalOut, meta?.sourceName || 'main'),
+          })}\n\n`
+        );
+        break;
+      }
+
+      // Guard against split marker boundary across chunks
+      const partialIdx = chunk.lastIndexOf('\n__VELORA');
+      if (partialIdx !== -1 && chunk.length - partialIdx < 24) {
+        const safe = chunk.slice(0, partialIdx);
+        carry = chunk.slice(partialIdx);
+        if (safe) {
+          totalOut += safe;
+          res.write(`data: ${JSON.stringify({ type: 'data', text: safe })}\n\n`);
+        }
+      } else if (chunk) {
+        totalOut += chunk;
+        res.write(`data: ${JSON.stringify({ type: 'data', text: chunk })}\n\n`);
+      }
+    }
+
+    if (!sentExit && !closed) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'exit',
+          exitCode: 0,
+          durationMs: Math.round(performance.now() - startTime),
+          timedOut: false,
+          stopped: false,
+          errorLines: parseErrorLines(totalOut, meta?.sourceName || 'main'),
+        })}\n\n`
+      );
+    }
+    sandbox.runCommand({ cmd: 'rm', args: ['-rf', runDir], timeoutMs: 4000 }).catch(() => {});
+  } catch (err) {
+    if (!closed) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: 'data',
+          text: `\nStream error: ${err instanceof Error ? err.message : 'Connection failed'}\n`,
+        })}\n\n`
+      );
+      res.write(
+        `data: ${JSON.stringify({ type: 'exit', exitCode: 1, durationMs: 0, timedOut: false, stopped: false })}\n\n`
+      );
+    }
+  } finally {
+    res.end();
+  }
 });
 
-app.post('/api/sessions/:id/input', (req, res) => {
-  const session = interactiveSessions.get(req.params.id);
-  if (!session) {
-    return res.status(404).json({ error: 'Session not found' });
-  }
-  if (session.exited) {
-    return res.json({ ok: false, exited: true });
-  }
+app.post('/api/sessions/:id/input', async (req, res) => {
+  const id = req.params.id;
   const { data = '' } = req.body || {};
-  if (typeof data === 'string' && session.proc.stdin.writable) {
-    session.proc.stdin.write(data);
+  const session = interactiveSessions.get(id);
+  if (session) {
+    if (session.exited) {
+      return res.json({ ok: false, exited: true });
+    }
+    if (typeof data === 'string' && session.proc.stdin.writable) {
+      session.proc.stdin.write(data);
+    }
+    return res.json({ ok: true });
   }
-  return res.json({ ok: true });
+
+  const sep = id.indexOf('__');
+  if (sep > 0 && isSandboxEnabled() && typeof data === 'string') {
+    const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+      ? req.headers['x-vercel-oidc-token'].trim()
+      : '';
+    if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
+      process.env.VERCEL_OIDC_TOKEN = headerOidc;
+    }
+    const sandboxName = id.slice(0, sep);
+    const runId = id.slice(sep + 2);
+    const runDir = `/tmp/vrun_${runId}`;
+    try {
+      const sandbox = await getSandboxByName(sandboxName);
+      const stamp = `${Date.now().toString().padStart(15, '0')}_${Math.random().toString(36).slice(2, 6)}`;
+      await sandbox.writeFiles([
+        { path: `${runDir}/in_${stamp}.txt`, content: Buffer.from(data, 'utf8') },
+      ]);
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Input write failed' });
+    }
+  }
+
+  return res.status(404).json({ error: 'Session not found' });
 });
 
-app.post('/api/sessions/:id/stop', (req, res) => {
-  const session = interactiveSessions.get(req.params.id);
-  if (!session) {
-    return res.status(404).json({ error: 'Session not found' });
+app.post('/api/sessions/:id/stop', async (req, res) => {
+  const id = req.params.id;
+  const session = interactiveSessions.get(id);
+  if (session) {
+    if (!session.exited) {
+      session.stopped = true;
+      session.proc.kill('SIGTERM');
+      setTimeout(() => {
+        if (!session.exited) session.proc.kill('SIGKILL');
+      }, 300);
+    }
+    return res.json({ ok: true });
   }
-  if (!session.exited) {
-    session.stopped = true;
-    session.proc.kill('SIGTERM');
-    setTimeout(() => {
-      if (!session.exited) session.proc.kill('SIGKILL');
-    }, 300);
+
+  const sep = id.indexOf('__');
+  if (sep > 0 && isSandboxEnabled()) {
+    const sandboxName = id.slice(0, sep);
+    const runId = id.slice(sep + 2);
+    const runDir = `/tmp/vrun_${runId}`;
+    try {
+      const sandbox = await getSandboxByName(sandboxName);
+      await sandbox.writeFiles([{ path: `${runDir}/stop.flag`, content: Buffer.from('1', 'utf8') }]);
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false });
+    }
   }
-  return res.json({ ok: true });
+
+  return res.status(404).json({ error: 'Session not found' });
 });
 
 app.post('/api/execute', async (req, res) => {
@@ -1071,7 +1268,7 @@ if (SERVE_DIST) {
 
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
-    console.log(`nexcode runner API listening on http://localhost:${PORT}`);
+    console.log(`velora runner API listening on http://localhost:${PORT}`);
     // Warm up compiler/runtime detection immediately on startup
     detectRuntimes().catch(() => {});
   });

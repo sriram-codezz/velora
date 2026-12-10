@@ -59,7 +59,7 @@ int main(void) {
     category: 'Systems',
     color: '#4f46e5',
     defaultFilename: 'main.cpp',
-    defaultStdin: 'nexcode\n4',
+    defaultStdin: 'velora\n4',
     starterCode: `#include <iostream>
 #include <vector>
 #include <string>
@@ -171,7 +171,7 @@ console.log(summary.join('\\n'));
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Preview — nexcode</title>
+  <title>Live Preview — velora</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -316,7 +316,7 @@ public class Main {
 );
 
 INSERT INTO projects (name, language, stars) VALUES
-  ('nexcode', 'TypeScript', 1280),
+  ('velora', 'TypeScript', 1280),
   ('FastCompiler', 'C++', 840),
   ('PyNotebook', 'Python', 960);
 
@@ -336,7 +336,7 @@ ORDER BY stars DESC;
     category: 'Scripting',
     color: '#10b981',
     defaultFilename: 'script.sh',
-    defaultStdin: 'nexcode',
+    defaultStdin: 'velora',
     starterCode: `#!/usr/bin/env bash
 read -r name || true
 name="\${name:-Developer}"
@@ -590,7 +590,7 @@ main = putStrLn "Hello from Haskell!"
     previewInBrowser: true,
     defaultFilename: 'README.md',
     defaultStdin: '',
-    starterCode: `# nexcode Workspace
+    starterCode: `# velora Workspace
 
 Write **Markdown** and preview it live inside the built-in browser!
 
@@ -616,7 +616,7 @@ print("Everything runs smoothly!")
     defaultFilename: 'data.json',
     defaultStdin: '',
     starterCode: `{
-  "workspace": "nexcode",
+  "workspace": "velora",
   "features": [
     "All programming languages",
     "Smart syntax prediction",
@@ -648,7 +648,7 @@ print("Everything runs smoothly!")
   </defs>
   <rect width="320" height="180" rx="24" fill="url(#g)"/>
   <circle cx="90" cy="90" r="36" fill="rgba(255,255,255,0.2)"/>
-  <text x="160" y="98" text-anchor="middle" fill="#fff" font-family="Inter, sans-serif" font-size="22" font-weight="700">nexcode SVG</text>
+  <text x="160" y="98" text-anchor="middle" fill="#fff" font-family="Inter, sans-serif" font-size="22" font-weight="700">velora SVG</text>
 </svg>
 `,
   },
@@ -664,7 +664,7 @@ print("Everything runs smoothly!")
     defaultFilename: 'config.yaml',
     defaultStdin: '',
     starterCode: `studio:
-  name: nexcode
+  name: velora
   themes:
     - frost
     - silk

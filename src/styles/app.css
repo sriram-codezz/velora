@@ -1100,12 +1100,18 @@ select {
 }
 
 .term-hidden-textarea {
-  position: fixed;
+  position: absolute;
+  left: 0;
+  top: 0;
   opacity: 0;
-  width: 1px;
-  height: 1px;
+  width: 2px;
+  height: 1.2em;
+  font-size: 16px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  resize: none;
   pointer-events: none;
-  left: -9999px;
 }
 
 .io-split-body {
@@ -3024,5 +3030,446 @@ select:focus-visible {
   .studio-window,
   .theme-preview-canvas {
     animation: none !important;
+  }
+}
+
+/* =========================================================
+   Velora Brand Logo & Founder Startup Splash Animation
+   ========================================================= */
+.velora-logo-img {
+  display: block;
+  object-fit: cover;
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgba(8, 27, 75, 0.25);
+}
+
+.velora-logo-img.is-circle {
+  border-radius: 9px;
+}
+
+.clickable-brand {
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.clickable-brand:hover {
+  transform: scale(1.03);
+}
+
+.velora-splash-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 8500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+  background: radial-gradient(circle at 25% 22%, #0d2b6b 0%, #061233 48%, #030817 100%);
+  color: #f8fafc;
+  overflow: hidden;
+  animation: splash-fade-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.velora-splash-backdrop.is-exiting {
+  animation: splash-iris-out 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes splash-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes splash-iris-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+    filter: blur(8px);
+  }
+}
+
+.velora-splash-nebula {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 38% at 24% 34%, rgba(20, 230, 210, 0.22), transparent 65%),
+    radial-gradient(ellipse 48% 42% at 78% 66%, rgba(245, 185, 53, 0.2), transparent 68%),
+    radial-gradient(circle at 52% 18%, rgba(56, 189, 248, 0.16), transparent 60%);
+  animation: splash-nebula-drift 8s ease-in-out infinite alternate;
+}
+
+@keyframes splash-nebula-drift {
+  0% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(2%, 2%, 0) scale(1.06);
+  }
+}
+
+.velora-splash-glyphs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.velora-splash-glyph {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(94, 234, 212, 0.18);
+  left: calc(10% + (var(--gi) * 11.2%));
+  top: calc(14% + var(--gi) * 9%);
+  animation: glyph-float 5.5s ease-in-out infinite alternate;
+  animation-delay: calc(var(--gi) * -0.6s);
+}
+
+@keyframes glyph-float {
+  0% {
+    transform: translate3d(0, 12px, 0) rotate(-4deg);
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate3d(10px, -16px, 0) rotate(5deg);
+    opacity: 0.34;
+  }
+}
+
+.velora-splash-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 34px;
+  padding: 28px 34px;
+  border-radius: 26px;
+  background: rgba(8, 22, 56, 0.62);
+  border: 1px solid rgba(94, 234, 212, 0.22);
+  box-shadow:
+    0 32px 90px -18px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  max-width: 92vw;
+}
+
+.velora-splash-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.velora-emblem-orbit {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  display: grid;
+  place-items: center;
+  animation: emblem-pop 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes emblem-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(-10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.orbit-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.orbit-ring.outer {
+  border: 2px dashed rgba(20, 230, 210, 0.55);
+  animation: orbit-spin 10s linear infinite;
+}
+
+.orbit-ring.inner {
+  inset: 8px;
+  border: 1.5px solid transparent;
+  border-top-color: #f5b935;
+  border-right-color: #14e6d2;
+  animation: orbit-spin-rev 4.5s linear infinite;
+}
+
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.velora-splash-icon {
+  width: 78px;
+  height: 78px;
+  border-radius: 18px;
+  object-fit: cover;
+  box-shadow:
+    0 12px 32px rgba(20, 230, 210, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.velora-splash-wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: slide-up-fade 0.65s 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.velora-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(20, 230, 210, 0.14);
+  border: 1px solid rgba(20, 230, 210, 0.35);
+  color: #5eead4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.velora-splash-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  background: linear-gradient(120deg, #ffffff 0%, #5eead4 55%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.velora-splash-tagline {
+  margin: 0;
+  font-size: 12.5px;
+  color: #93c5fd;
+  letter-spacing: 0.02em;
+}
+
+.velora-splash-divider {
+  width: 1px;
+  height: 170px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(94, 234, 212, 0.4) 50%,
+    transparent 100%
+  );
+}
+
+.velora-founder-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  animation: founder-reveal 0.8s 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes founder-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(18px, 12px, 0) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.velora-founder-ring {
+  position: relative;
+  width: 152px;
+  height: 152px;
+  display: grid;
+  place-items: center;
+}
+
+.founder-arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.founder-arc.cyan {
+  border: 2.5px solid transparent;
+  border-top-color: #14e6d2;
+  border-left-color: #38bdf8;
+  animation: orbit-spin 4s linear infinite;
+}
+
+.founder-arc.gold {
+  inset: 6px;
+  border: 2px solid transparent;
+  border-bottom-color: #f5b935;
+  border-right-color: #fb923c;
+  animation: orbit-spin-rev 6s linear infinite;
+}
+
+.velora-founder-avatar-wrap {
+  width: 132px;
+  height: 132px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, rgba(245, 185, 53, 0.25), rgba(8, 27, 75, 0.92) 74%);
+  box-shadow:
+    0 0 32px rgba(245, 185, 53, 0.28),
+    inset 0 0 18px rgba(20, 230, 210, 0.2);
+  display: grid;
+  place-items: center;
+}
+
+.velora-founder-img {
+  width: 126px;
+  height: 126px;
+  object-fit: cover;
+  transform: translateY(4px) scale(1.06);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+.velora-founder-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.founder-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(245, 185, 53, 0.22), rgba(20, 230, 210, 0.2));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.founder-signature-line {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  max-width: 220px;
+}
+
+@keyframes slide-up-fade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.velora-splash-bootbar {
+  position: relative;
+  z-index: 2;
+  width: min(480px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  animation: slide-up-fade 0.5s 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bootbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #99f6e4;
+}
+
+.bootbar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.bootbar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #14e6d2, #38bdf8, #f5b935);
+  animation: bootbar-progress 2.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bootbar-progress {
+  0% {
+    width: 6%;
+  }
+  45% {
+    width: 58%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.velora-skip-btn {
+  margin-top: 2px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.velora-skip-btn:hover {
+  border-color: #5eead4;
+  color: #ffffff;
+}
+
+@media (max-width: 680px) {
+  .velora-splash-stage {
+    flex-direction: column;
+    gap: 20px;
+    padding: 22px;
+  }
+  .velora-splash-divider {
+    width: 140px;
+    height: 1px;
   }
 }

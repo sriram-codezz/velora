@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, Terminal, Zap } from 'lucide-react';
+import { SocialLinksBar } from './SocialLinksBar';
 
 interface StartupSplashProps {
   open: boolean;
@@ -123,6 +124,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({ open, onFinish }) 
             <div className="founder-signature-line">
               Crafted with passion for builders &amp; coders
             </div>
+            <SocialLinksBar variant="splash" />
           </div>
         </div>
       </div>

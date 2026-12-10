@@ -47,6 +47,7 @@ import { IOPanel } from './components/IOPanel';
 import { BuiltInBrowser } from './components/BuiltInBrowser';
 import { StudioLogo } from './components/StudioLogo';
 import { StartupSplash } from './components/StartupSplash';
+import { SocialLinksBar } from './components/SocialLinksBar';
 import { MouseCursorOverlay } from './components/MouseCursorOverlay';
 
 const CodeEditorPane = lazy(() =>
@@ -1030,6 +1031,7 @@ export function App() {
                   {runtimeInfo?.version || `${activeLanguage.name} Editor`}
                 </div>
               </div>
+              <SocialLinksBar variant="sidebar" />
             </div>
           </aside>
         )}
@@ -1070,6 +1072,7 @@ export function App() {
                 <span className="crumb-sep">/</span>
                 <span className="crumb-file">{activeFile.name}</span>
               </div>
+              <SocialLinksBar variant="topbar" />
             </div>
 
             {/* Center Segmented View Switcher (Ref 2 inspired) */}

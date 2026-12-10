@@ -2,33 +2,7 @@ import type { ExecutionResult } from "@/lib/execution/provider";
 
 const PYODIDE_BASE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
 
-let cachedWorker: Worker | null = null;
-let cachedWorkerUrl: string | null = null;
-
-function createPyodideWorker(): Worker {
-  const workerScript = `
-    "use strict";
-    importScripts("${PYODIDE_BASE_URL}pyodide.js");
-
-    let pyodideReady = null;
-    async function getPyodide() {
-      if (!pyodideReady) {
-        pyodideReady = loadPyodide({ indexURL: "${PYODIDE_BASE_URL}" });
-      }
-      return pyodideReady;
-    }
-
-    self.onmessage = async (event) => {
-      const { id, code, stdin } = event.data;
-      try {
-        const pyodide = await getPyodide();
-        self.postMessage({ id, type: "ready" });
-        const startedAt = performance.now();
-
-        pyodide.globals.set("__velora_code__", String(code));
-        pyodide.globals.set("__velora_stdin__", String(stdin || ""));
-
-        const rawResult = await pyodide.runPythonAsync(\`
+export const PYTHON_RUNNER_SCRIPT = `
 import builtins
 import io
 import sys
@@ -73,7 +47,35 @@ finally:
     builtins.input = _orig_input
 
 (_stdout.getvalue(), _stderr.getvalue(), _exit_code)
-\`);
+`;
+
+let cachedWorker: Worker | null = null;
+let cachedWorkerUrl: string | null = null;
+
+export function buildPyodideWorkerScript(): string {
+  return `
+    "use strict";
+    importScripts(${JSON.stringify(`${PYODIDE_BASE_URL}pyodide.js`)});
+
+    let pyodideReady = null;
+    async function getPyodide() {
+      if (!pyodideReady) {
+        pyodideReady = loadPyodide({ indexURL: ${JSON.stringify(PYODIDE_BASE_URL)} });
+      }
+      return pyodideReady;
+    }
+
+    self.onmessage = async (event) => {
+      const { id, code, stdin } = event.data;
+      try {
+        const pyodide = await getPyodide();
+        self.postMessage({ id, type: "ready" });
+        const startedAt = performance.now();
+
+        pyodide.globals.set("__velora_code__", String(code));
+        pyodide.globals.set("__velora_stdin__", String(stdin || ""));
+
+        const rawResult = await pyodide.runPythonAsync(${JSON.stringify(PYTHON_RUNNER_SCRIPT)});
 
         const [stdout, stderr, exitCode] = rawResult.toJs
           ? rawResult.toJs()
@@ -101,6 +103,10 @@ finally:
       }
     };
   `;
+}
+
+function createPyodideWorker(): Worker {
+  const workerScript = buildPyodideWorkerScript();
 
   const blob = new Blob([workerScript], { type: "application/javascript" });
   cachedWorkerUrl = URL.createObjectURL(blob);

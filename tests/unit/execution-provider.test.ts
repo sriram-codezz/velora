@@ -6,6 +6,10 @@ import {
   truncateOutput,
 } from "@/lib/execution";
 import { Judge0Provider } from "@/lib/execution/judge0";
+import {
+  PYTHON_RUNNER_SCRIPT,
+  buildPyodideWorkerScript,
+} from "@/lib/execution/local-runners/python";
 import { runTypeScriptInWorker } from "@/lib/execution/local-runners/typescript";
 import { MockProvider } from "@/lib/execution/mock";
 import { PistonProvider } from "@/lib/execution/piston";
@@ -175,5 +179,12 @@ describe("ExecutionProvider & failover", () => {
     expect(result.provider).toBe("ts-browser-worker");
     expect(result.compileOutput).toContain("index.ts(");
     expect(result.compileOutput).toContain("error TS");
+  });
+
+  it("serializes Pyodide runner Python script without unterminated string literals", () => {
+    const workerScript = buildPyodideWorkerScript();
+    expect(() => new Function(workerScript)).not.toThrow();
+    expect(PYTHON_RUNNER_SCRIPT).toContain('_stdout.write(val + "\\n")');
+    expect(workerScript).toContain('val + \\"\\\\n\\"');
   });
 });

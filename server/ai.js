@@ -683,6 +683,81 @@ async function callGeminiApi({ apiKey, mode, prompt, language, code, selectedCod
   };
 }
 
+async function callVercelAiGateway({
+  token,
+  mode,
+  prompt,
+  language,
+  code,
+  selectedCode,
+  lastStderr,
+  filename,
+  history = [],
+}) {
+  const model = (process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash').trim();
+  const systemText = [
+    'You are nexcode AI Copilot, a concise, accurate coding assistant inside a multi-language IDE.',
+    'Keep explanations crisp, actionable, and reference exact 1-based line numbers from the provided file.',
+    'When fixing or rewriting code, provide a single clean fenced code block in the target language containing the complete updated file so the user can apply it with one click.',
+  ].join(' ');
+
+  const contextBlock = [
+    `File: ${filename} (${language})`,
+    `Task mode: ${mode}`,
+    lastStderr ? `Recent compiler/runtime stderr:\n\`\`\`\n${lastStderr.slice(0, 2000)}\n\`\`\`` : '',
+    selectedCode?.trim() ? `Selected snippet:\n\`\`\`${language}\n${selectedCode}\n\`\`\`` : '',
+    `Full file code (with line numbers):\n\`\`\`${language}\n${code
+      .split('\n')
+      .map((l, idx) => `${idx + 1}: ${l}`)
+      .join('\n')
+      .slice(0, 9000)}\n\`\`\``,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const messages = [{ role: 'system', content: systemText }];
+  for (const h of history.slice(-4)) {
+    messages.push({
+      role: h.role === 'assistant' ? 'assistant' : 'user',
+      content: h.content.slice(0, 1500),
+    });
+  }
+  messages.push({
+    role: 'user',
+    content: `${contextBlock}\n\nUser request: ${prompt}`,
+  });
+
+  const resp = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: 0.25,
+      max_tokens: 1600,
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`Vercel AI Gateway ${resp.status}: ${errText.slice(0, 160)}`);
+  }
+
+  const data = await resp.json();
+  const replyMarkdown = data?.choices?.[0]?.message?.content || '';
+  if (!replyMarkdown) throw new Error('Empty AI Gateway response');
+
+  const codeMatch = replyMarkdown.match(/```[a-zA-Z0-9_+-]*\n([\s\S]*?)```/);
+  return {
+    replyMarkdown,
+    suggestedCode: codeMatch ? codeMatch[1].trimEnd() : undefined,
+    provider: 'vercel-ai-gateway',
+  };
+}
+
 export async function assistWithCode(payload) {
   const {
     mode = 'assist',
@@ -694,24 +769,25 @@ export async function assistWithCode(payload) {
     filename = 'main',
     history = [],
     apiKey = '',
+    oidcToken = '',
   } = payload;
 
   // Always run local static/compiler scan so editor markers & jump-to-line work immediately
   const scan = await spotCodeErrors({ language, code, lastStderr });
 
+  const effectivePrompt =
+    prompt.trim() ||
+    (mode === 'spot-errors'
+      ? 'Spot all syntax, logic, and runtime errors in this code, explain why they happen, and show how to fix them.'
+      : mode === 'explain'
+      ? 'Explain what this code does step by step, including complexity and edge cases.'
+      : mode === 'fix-error'
+      ? 'Diagnose the recent error and return a corrected version of the code.'
+      : 'Help me improve this code.');
+
   const resolvedKey = (apiKey || process.env.GEMINI_API_KEY || '').trim();
   if (resolvedKey) {
     try {
-      const effectivePrompt =
-        prompt.trim() ||
-        (mode === 'spot-errors'
-          ? 'Spot all syntax, logic, and runtime errors in this code, explain why they happen, and show how to fix them.'
-          : mode === 'explain'
-          ? 'Explain what this code does step by step, including complexity and edge cases.'
-          : mode === 'fix-error'
-          ? 'Diagnose the recent error and return a corrected version of the code.'
-          : 'Help me improve this code.');
-
       const llmResult = await callGeminiApi({
         apiKey: resolvedKey,
         mode,
@@ -726,6 +802,35 @@ export async function assistWithCode(payload) {
 
       return {
         ...llmResult,
+        issues: scan.issues,
+      };
+    } catch {
+      // Fall through cleanly to Vercel AI Gateway or local AI engine
+    }
+  }
+
+  const gatewayToken = (
+    process.env.AI_GATEWAY_API_KEY ||
+    oidcToken ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    ''
+  ).trim();
+  if (gatewayToken) {
+    try {
+      const gwResult = await callVercelAiGateway({
+        token: gatewayToken,
+        mode,
+        prompt: effectivePrompt,
+        language,
+        code,
+        selectedCode,
+        lastStderr,
+        filename,
+        history,
+      });
+
+      return {
+        ...gwResult,
         issues: scan.issues,
       };
     } catch {

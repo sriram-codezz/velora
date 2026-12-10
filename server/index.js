@@ -323,17 +323,26 @@ app.get('/api/runtimes', async (_req, res) => {
   res.json({ runtimes });
 });
 
-app.get('/api/ai/status', (_req, res) => {
+app.get('/api/ai/status', (req, res) => {
+  const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+    ? req.headers['x-vercel-oidc-token'].trim()
+    : '';
   res.json({
     ok: true,
     localEngine: true,
     geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+    vercelAiGatewayConfigured: Boolean(
+      (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || headerOidc).trim()
+    ),
   });
 });
 
 app.post('/api/ai/assist', async (req, res) => {
   try {
     const body = req.body || {};
+    const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
+      ? req.headers['x-vercel-oidc-token'].trim()
+      : '';
     const result = await assistWithCode({
       mode: body.mode || 'assist',
       prompt: typeof body.prompt === 'string' ? body.prompt : '',
@@ -344,6 +353,7 @@ app.post('/api/ai/assist', async (req, res) => {
       filename: typeof body.filename === 'string' ? body.filename : 'main',
       history: Array.isArray(body.history) ? body.history : [],
       apiKey: typeof body.apiKey === 'string' ? body.apiKey : '',
+      oidcToken: headerOidc || process.env.VERCEL_OIDC_TOKEN || '',
     });
     res.json(result);
   } catch (err) {
@@ -430,13 +440,13 @@ async function prepareExecution(lang, code) {
   if (lang === 'javascript') {
     sourceName = 'main.mjs';
     await writeFile(path.join(wd, sourceName), code, 'utf8');
-    return { cmd: 'node', args: [sourceName], cwd: wd, sourceName, compileTimeMs, compileWarnings, cleanupWorkDir: wd };
+    return { cmd: process.execPath, args: [sourceName], cwd: wd, sourceName, compileTimeMs, compileWarnings, cleanupWorkDir: wd };
   }
   if (lang === 'typescript') {
     sourceName = 'main.ts';
-    const transformed = await esbuild.transform(code, { loader: 'ts', format: 'esm', target: 'node18' });
+    const transformed = await esbuild.transform(code, { loader: 'ts', format: 'esm', target: 'node20' });
     await writeFile(path.join(wd, 'main.mjs'), transformed.code, 'utf8');
-    return { cmd: 'node', args: ['main.mjs'], cwd: wd, sourceName, compileTimeMs, compileWarnings, cleanupWorkDir: wd };
+    return { cmd: process.execPath, args: ['main.mjs'], cwd: wd, sourceName, compileTimeMs, compileWarnings, cleanupWorkDir: wd };
   }
   if (lang === 'bash') {
     sourceName = 'script.sh';
@@ -552,6 +562,21 @@ app.post('/api/sessions', async (req, res) => {
           stderr: `Execution for "${language}" uses the Built-in Browser or requires a local compiler.`,
           exitCode: 0,
           durationMs: 0,
+        },
+      });
+    }
+
+    if (process.env.VERCEL) {
+      const execResult = await runProcess(prep.cmd, prep.args, { cwd: prep.cwd, stdin: '' });
+      if (prep.cleanupWorkDir) {
+        await rm(prep.cleanupWorkDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return res.json({
+        immediate: {
+          ...execResult,
+          compileTimeMs: prep.compileTimeMs ?? 0,
+          compileWarnings: prep.compileWarnings || '',
+          errorLines: parseErrorLines(execResult.stderr, prep.sourceName),
         },
       });
     }
@@ -816,13 +841,13 @@ app.post('/api/execute', async (req, res) => {
       sourceName = 'main.mjs';
       const wd = await ensureWorkDir();
       await writeFile(path.join(wd, sourceName), code, 'utf8');
-      execResult = await runProcess('node', [sourceName], { cwd: wd, stdin });
+      execResult = await runProcess(process.execPath, [sourceName], { cwd: wd, stdin });
     } else if (lang === 'typescript') {
       sourceName = 'main.ts';
       const wd = await ensureWorkDir();
-      const transformed = await esbuild.transform(code, { loader: 'ts', format: 'esm', target: 'node18' });
+      const transformed = await esbuild.transform(code, { loader: 'ts', format: 'esm', target: 'node20' });
       await writeFile(path.join(wd, 'main.mjs'), transformed.code, 'utf8');
-      execResult = await runProcess('node', ['main.mjs'], { cwd: wd, stdin });
+      execResult = await runProcess(process.execPath, ['main.mjs'], { cwd: wd, stdin });
     } else if (lang === 'java') {
       const className = extractJavaClassName(code);
       sourceName = `${className}.java`;
@@ -981,8 +1006,12 @@ if (SERVE_DIST) {
   }
 }
 
-app.listen(PORT, () => {
-  console.log(`nexcode runner API listening on http://localhost:${PORT}`);
-  // Warm up compiler/runtime detection immediately on startup
-  detectRuntimes().catch(() => {});
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`nexcode runner API listening on http://localhost:${PORT}`);
+    // Warm up compiler/runtime detection immediately on startup
+    detectRuntimes().catch(() => {});
+  });
+}
+
+export default app;

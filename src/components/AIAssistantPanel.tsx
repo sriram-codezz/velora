@@ -28,6 +28,7 @@ interface AIAssistantPanelProps {
   isLoading: boolean;
   hasRuntimeError: boolean;
   geminiConfiguredOnServer: boolean;
+  gatewayConfiguredOnServer?: boolean;
   apiKey: string;
   onChangeApiKey: (key: string) => void;
   onRunAction: (mode: AiAssistMode, prompt?: string) => void;
@@ -75,6 +76,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isLoading,
   hasRuntimeError,
   geminiConfiguredOnServer,
+  gatewayConfiguredOnServer = false,
   apiKey,
   onChangeApiKey,
   onRunAction,
@@ -104,7 +106,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   if (!open) return null;
 
-  const hasCloudAi = Boolean(apiKey.trim()) || geminiConfiguredOnServer;
+  const hasGemini = Boolean(apiKey.trim()) || geminiConfiguredOnServer;
+  const hasCloudAi = hasGemini || gatewayConfiguredOnServer;
+  const engineLabel = hasGemini
+    ? 'Gemini Ready'
+    : gatewayConfiguredOnServer
+    ? 'AI Gateway'
+    : 'Smart Local';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +139,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             <div className="ai-title-row">
               <span className="ai-title">nexcode AI</span>
               <span className={`ai-engine-pill ${hasCloudAi ? 'cloud' : 'local'}`}>
-                {hasCloudAi ? 'Gemini Ready' : 'Smart Local'}
+                {engineLabel}
               </span>
             </div>
             <div className="ai-subtitle">

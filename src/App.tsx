@@ -144,6 +144,7 @@ export function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [selectedCode, setSelectedCode] = useState('');
   const [geminiConfiguredOnServer, setGeminiConfiguredOnServer] = useState(false);
+  const [gatewayConfiguredOnServer, setGatewayConfiguredOnServer] = useState(false);
   const [aiApiKey, setAiApiKey] = useState<string>(() => {
     try {
       return localStorage.getItem(STORAGE_AI_KEY) || '';
@@ -217,6 +218,9 @@ export function App() {
       .then((data) => {
         if (typeof data?.geminiConfigured === 'boolean') {
           setGeminiConfiguredOnServer(data.geminiConfigured);
+        }
+        if (typeof data?.vercelAiGatewayConfigured === 'boolean') {
+          setGatewayConfiguredOnServer(data.vercelAiGatewayConfigured);
         }
       })
       .catch(() => {});
@@ -1335,6 +1339,7 @@ export function App() {
               isLoading={aiLoading}
               hasRuntimeError={hasRuntimeError}
               geminiConfiguredOnServer={geminiConfiguredOnServer}
+              gatewayConfiguredOnServer={gatewayConfiguredOnServer}
               apiKey={aiApiKey}
               onChangeApiKey={handleChangeAiApiKey}
               onRunAction={handleRunAiAction}

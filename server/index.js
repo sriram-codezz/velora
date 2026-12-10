@@ -9,6 +9,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { assistWithCode } from './ai.js';
+import {
+  executeInVercelSandbox,
+  getSandboxRuntimes,
+  isSandboxEnabled,
+} from './sandbox.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -169,6 +174,15 @@ async function detectRuntimes() {
   map.json = { available: true, version: 'Validator & Formatter' };
   map.yaml = { available: true, version: 'Syntax & Validator' };
   map.xml = { available: true, version: 'Built-in Preview' };
+
+  if (isSandboxEnabled()) {
+    const sandboxRuntimes = getSandboxRuntimes();
+    for (const [k, info] of Object.entries(sandboxRuntimes)) {
+      if (!map[k]?.available) {
+        map[k] = info;
+      }
+    }
+  }
 
   cachedRuntimes = map;
   return map;
@@ -504,7 +518,7 @@ async function prepareExecution(lang, code) {
 }
 
 app.post('/api/sessions', async (req, res) => {
-  const { language, code = '' } = req.body || {};
+  const { language, code = '', stdin = '' } = req.body || {};
   if (!language || typeof code !== 'string') {
     return res.status(400).json({ error: 'language and code are required.' });
   }
@@ -551,6 +565,17 @@ app.post('/api/sessions', async (req, res) => {
   }
 
   try {
+    if (process.env.VERCEL && lang !== 'javascript' && lang !== 'typescript') {
+      const immediate = await executeInVercelSandbox({
+        language: lang,
+        code,
+        stdin,
+        extractJavaClassName,
+        parseErrorLines,
+      });
+      return res.json({ immediate });
+    }
+
     const prep = await prepareExecution(lang, code);
     if (prep.compileError) {
       return res.json({ immediate: prep.compileError });
@@ -567,7 +592,7 @@ app.post('/api/sessions', async (req, res) => {
     }
 
     if (process.env.VERCEL) {
-      const execResult = await runProcess(prep.cmd, prep.args, { cwd: prep.cwd, stdin: '' });
+      const execResult = await runProcess(prep.cmd, prep.args, { cwd: prep.cwd, stdin });
       if (prep.cleanupWorkDir) {
         await rm(prep.cleanupWorkDir, { recursive: true, force: true }).catch(() => {});
       }
@@ -756,6 +781,32 @@ app.post('/api/execute', async (req, res) => {
       timedOut: false,
       missingRuntime: true,
     });
+  }
+
+  if (
+    process.env.VERCEL &&
+    lang !== 'javascript' &&
+    lang !== 'typescript' &&
+    lang !== 'json' &&
+    getSandboxRuntimes()[lang]
+  ) {
+    try {
+      const sbResult = await executeInVercelSandbox({
+        language: lang,
+        code,
+        stdin,
+        extractJavaClassName,
+        parseErrorLines,
+      });
+      return res.json(sbResult);
+    } catch (err) {
+      return res.status(500).json({
+        stdout: '',
+        stderr: err instanceof Error ? err.message : 'Sandbox execution failed.',
+        exitCode: 1,
+        durationMs: 0,
+      });
+    }
   }
 
   let workDir = null;

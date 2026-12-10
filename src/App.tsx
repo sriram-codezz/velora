@@ -365,6 +365,7 @@ export function App() {
         body: JSON.stringify({
           language: activeFile.languageId,
           code: activeFile.content,
+          stdin: currentStdin,
         }),
       });
       const payload = await resp.json();

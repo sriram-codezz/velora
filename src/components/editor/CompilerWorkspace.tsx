@@ -130,6 +130,14 @@ export function CompilerWorkspace({
     hydrate({ initialLanguage, initialCode, initialStdin });
   }, [hydrate, initialLanguage, initialCode, initialStdin]);
 
+  const langConfig = getLanguage(language) ?? getLanguage(DEFAULT_LANGUAGE_ID)!;
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = `${langConfig.name} Online Compiler | Velora`;
+    }
+  }, [langConfig.name]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -145,7 +153,6 @@ export function CompilerWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [paletteOpen, setZenMode, zenMode]);
 
-  const langConfig = getLanguage(language) ?? getLanguage(DEFAULT_LANGUAGE_ID)!;
   const code = codeByLanguage[langConfig.id] ?? langConfig.template;
   const activeTheme = THEMES[theme];
   const enableMotion =
@@ -193,21 +200,38 @@ export function CompilerWorkspace({
     setMobileTab("output");
 
     if (langConfig.supportsBrowserRunner) {
-      const workerResult =
-        langConfig.id === "python"
-          ? await runPythonInWorker(code, stdin)
-          : langConfig.id === "typescript"
-            ? await runTypeScriptInWorker(code, stdin)
-            : await runJavaScriptInWorker(code, stdin);
-      const diagSource = [workerResult.compileOutput, workerResult.stderr]
-        .filter(Boolean)
-        .join("\n");
-      const parsedDiags =
-        workerResult.exitCode !== 0 && diagSource
-          ? parseCompilerDiagnostics(langConfig.id, diagSource, code)
-          : [];
-      setResult({ ...workerResult, diagnostics: parsedDiags });
-      setIsRunning(false);
+      try {
+        const workerResult =
+          langConfig.id === "python"
+            ? await runPythonInWorker(code, stdin)
+            : langConfig.id === "typescript"
+              ? await runTypeScriptInWorker(code, stdin)
+              : await runJavaScriptInWorker(code, stdin);
+        const diagSource = [workerResult.compileOutput, workerResult.stderr]
+          .filter(Boolean)
+          .join("\n");
+        const parsedDiags =
+          workerResult.exitCode !== 0 && diagSource
+            ? parseCompilerDiagnostics(langConfig.id, diagSource, code)
+            : [];
+        setResult({ ...workerResult, diagnostics: parsedDiags });
+      } catch (err) {
+        setResult({
+          stdout: "",
+          stderr: "",
+          compileOutput: "",
+          exitCode: 1,
+          timeMs: 0,
+          memoryKb: 0,
+          provider: "browser-worker",
+          error:
+            err instanceof Error
+              ? err.message
+              : "In-browser execution failed unexpectedly.",
+        });
+      } finally {
+        setIsRunning(false);
+      }
       return;
     }
 

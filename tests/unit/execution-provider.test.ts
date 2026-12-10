@@ -116,18 +116,22 @@ describe("ExecutionProvider & failover", () => {
     );
   });
 
-  it("returns no localhost provider on Vercel when no remote sandbox is configured", async () => {
+  it("selects vercel-sandbox automatically on Vercel when no remote sandbox URL is configured", async () => {
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("EXECUTION_PROVIDER", "");
     vi.stubEnv("PISTON_URL", "");
     vi.stubEnv("JUDGE0_URL", "");
 
     const providers = getConfiguredProviders();
-    expect(providers).toEqual([]);
+    expect(providers.map((p) => p.name)).toEqual(["vercel-sandbox"]);
+    const health = await providers[0].health();
+    expect(health.ok).toBe(true);
+  });
 
+  it("returns actionable message when runWithFailover receives no providers", async () => {
     const result = await runWithFailover(
       { language: "c", code: "int main() { return 0; }" },
-      providers,
+      [],
     );
     expect(result.exitCode).toBe(1);
     expect(result.provider).toBe("vercel-browser-only");

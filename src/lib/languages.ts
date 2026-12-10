@@ -379,8 +379,11 @@ SELECT * FROM users;
     editorPack: "scala",
     supportsBrowserRunner: false,
     mvp: false,
-    template: `@main def hello(): Unit =
-  println("Hello from Scala!")
+    template: `object Main {
+  def main(args: Array[String]): Unit = {
+    println("Hello from Scala!")
+  }
+}
 `,
   },
   {

@@ -2,8 +2,9 @@ import { Judge0Provider } from "./judge0";
 import { MockProvider } from "./mock";
 import { PistonProvider } from "./piston";
 import type { ExecutionProvider, ExecutionRequest, ExecutionResult } from "./provider";
+import { VercelSandboxProvider, hasVercelSandboxAuth } from "./vercel-sandbox";
 
-export type ProviderKind = "piston" | "judge0" | "mock";
+export type ProviderKind = "piston" | "judge0" | "vercel-sandbox" | "mock";
 
 export function isHostedRuntime(): boolean {
   return Boolean(
@@ -26,6 +27,8 @@ export function createProvider(kind: ProviderKind): ExecutionProvider {
   switch (kind) {
     case "judge0":
       return new Judge0Provider();
+    case "vercel-sandbox":
+      return new VercelSandboxProvider();
     case "mock":
       return new MockProvider();
     case "piston":
@@ -39,6 +42,10 @@ export function getConfiguredProviders(): ExecutionProvider[] {
 
   if (configured === "mock") {
     return [new MockProvider()];
+  }
+
+  if (configured === "vercel-sandbox") {
+    return [new VercelSandboxProvider()];
   }
 
   if (configured === "judge0") {
@@ -62,7 +69,7 @@ export function getConfiguredProviders(): ExecutionProvider[] {
   }
 
   if (isHostedRuntime() && !hasRemoteExecutionConfig()) {
-    return [];
+    return hasVercelSandboxAuth() ? [new VercelSandboxProvider()] : [];
   }
 
   const providers: ExecutionProvider[] = [new PistonProvider()];

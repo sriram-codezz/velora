@@ -560,19 +560,19 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       rafId = requestAnimationFrame(tick);
     };
 
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true });
-    window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
+    window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true, capture: true });
+    window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true, capture: true });
     document.addEventListener('mouseleave', onPointerLeave);
     rafId = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUpOrCancel);
-      window.removeEventListener('pointercancel', onPointerUpOrCancel);
+      window.removeEventListener('pointermove', onPointerMove, { capture: true });
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      window.removeEventListener('pointerup', onPointerUpOrCancel, { capture: true });
+      window.removeEventListener('pointercancel', onPointerUpOrCancel, { capture: true });
       document.removeEventListener('mouseleave', onPointerLeave);
       touchContacts.forEach((c) => c.halo.remove());
       touchContacts.clear();

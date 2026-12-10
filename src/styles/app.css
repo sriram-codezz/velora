@@ -3473,3 +3473,75 @@ select:focus-visible {
     height: 1px;
   }
 }
+
+/* =========================================================
+   New-User Welcome Language Onboarding Modal
+   ========================================================= */
+.welcome-lang-modal {
+  max-width: 760px;
+  max-height: 84vh;
+}
+
+.welcome-lang-grid {
+  padding: 6px 20px 14px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
+  gap: 10px;
+}
+
+.welcome-lang-card {
+  border: 1px solid var(--border-color);
+  background: var(--surface-elevated);
+  border-radius: 13px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-primary);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.welcome-lang-card:hover {
+  transform: scale(1.03) translateY(-1px);
+  border-color: var(--accent);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.welcome-lang-card.is-featured {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.welcome-default-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.welcome-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-color);
+  background: var(--surface-elevated);
+  flex-wrap: wrap;
+}
+
+.welcome-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}

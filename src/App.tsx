@@ -66,11 +66,17 @@ const LanguagePickerModal = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
+const WelcomeLanguageModal = lazy(() =>
+  import('./components/WelcomeLanguageModal').then((m) => ({
+    default: m.WelcomeLanguageModal,
+  }))
+);
 
-const STORAGE_FILES_KEY = 'cstudio.files.v1';
-const STORAGE_ACTIVE_KEY = 'cstudio.activeFileId.v1';
-const STORAGE_THEME_KEY = 'cstudio.themeId.v1';
-const STORAGE_STDIN_KEY = 'cstudio.stdin.v1';
+const STORAGE_FILES_KEY = 'velora.files.v1';
+const STORAGE_ACTIVE_KEY = 'velora.activeFileId.v1';
+const STORAGE_THEME_KEY = 'velora.themeId.v1';
+const STORAGE_STDIN_KEY = 'velora.stdin.v1';
+const STORAGE_ONBOARDED_KEY = 'velora.onboarded.v1';
 const STORAGE_AI_KEY = 'velora.ai.apiKey.v1';
 const STORAGE_FX_KEY = 'velora.fx.enabled.v1';
 
@@ -138,8 +144,18 @@ export function App() {
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [welcomeModalOpen, setWelcomeModalOpen] = useState(false);
   const [splashOpen, setSplashOpen] = useState(true);
-  const handleFinishSplash = useCallback(() => setSplashOpen(false), []);
+  const handleFinishSplash = useCallback(() => {
+    setSplashOpen(false);
+    try {
+      if (!localStorage.getItem(STORAGE_ONBOARDED_KEY)) {
+        setWelcomeModalOpen(true);
+      }
+    } catch {
+      setWelcomeModalOpen(true);
+    }
+  }, []);
 
   const [aiOpen, setAiOpen] = useState(false);
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([]);
@@ -290,6 +306,42 @@ export function App() {
   }, []);
 
   useEffect(() => () => closeActiveStream(), [closeActiveStream]);
+
+  const handleStartFreshWorkspace = useCallback(
+    (lang: LanguageConfig) => {
+      closeActiveStream();
+      const freshFile: WorkspaceFile = {
+        id: `file-${lang.id}-${Date.now()}`,
+        name: lang.defaultFilename,
+        languageId: lang.id,
+        content: lang.starterCode,
+        updatedAt: Date.now(),
+      };
+      setFiles([freshFile]);
+      setOpenTabIds([freshFile.id]);
+      setActiveFileId(freshFile.id);
+      setExecutionResult(null);
+      setTerminalSegments([]);
+      setAiIssues([]);
+      setMode(lang.previewInBrowser ? 'browser' : 'split-io');
+      setWelcomeModalOpen(false);
+      try {
+        localStorage.setItem(STORAGE_ONBOARDED_KEY, '1');
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [closeActiveStream]
+  );
+
+  const handleDismissWelcome = useCallback(() => {
+    setWelcomeModalOpen(false);
+    try {
+      localStorage.setItem(STORAGE_ONBOARDED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const handleSendInteractiveInput = useCallback(
     async (data: string) => {
@@ -915,6 +967,10 @@ export function App() {
             </div>
 
             <div className="sidebar-menu-group">
+              <button className="sidebar-nav-pill" onClick={() => setWelcomeModalOpen(true)}>
+                <Plus size={14} />
+                <span>New Language Workspace</span>
+              </button>
               <button className="sidebar-nav-pill" onClick={() => setLangModalOpen(true)}>
                 <Cpu size={14} />
                 <span>All Languages ({LANGUAGES.length})</span>
@@ -1394,6 +1450,15 @@ export function App() {
             runtimes={runtimes}
             onSelectLanguage={handleSelectLanguage}
             onClose={() => setLangModalOpen(false)}
+          />
+        )}
+
+        {welcomeModalOpen && (
+          <WelcomeLanguageModal
+            open={welcomeModalOpen}
+            runtimes={runtimes}
+            onChooseLanguage={handleStartFreshWorkspace}
+            onDismiss={handleDismissWelcome}
           />
         )}
 

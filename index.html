@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>nexcode — Run any language. Anywhere.</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="theme-color" content="#ff7a6b" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      if (window.location.protocol === 'file:') {
+        document.getElementById('root').innerHTML =
+          '<div style="font-family:system-ui,sans-serif;max-width:520px;margin:80px auto;padding:28px;border-radius:16px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;box-shadow:0 12px 32px rgba(15,23,42,0.08)">' +
+          '<h2 style="margin:0 0 8px;font-size:20px">nexcode needs its local server</h2>' +
+          '<p style="margin:0 0 14px;color:#475569;line-height:1.5">Opening <code>index.html</code> directly via <code>file://</code> cannot load TypeScript/React modules or run code compilers.</p>' +
+          '<pre style="margin:0;padding:12px 14px;border-radius:10px;background:#0f172a;color:#f8fafc;font-size:13px;overflow-x:auto">cd /home/shree/Desktop/velora\nnpm run preview</pre>' +
+          '<p style="margin:14px 0 0;color:#475569;font-size:13px">Then open <strong>http://localhost:3001</strong> in your browser (or use <code>npm run dev</code> for Vite dev mode at <code>http://localhost:5173</code>).</p>' +
+          '</div>';
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

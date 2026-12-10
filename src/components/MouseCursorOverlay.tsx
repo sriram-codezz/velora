@@ -1,0 +1,611 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { CursorVariant, ThemeId } from '../themes/themes';
+
+interface MouseCursorOverlayProps {
+  enabled: boolean;
+  cursorVariant: CursorVariant;
+  themeId: ThemeId;
+}
+
+interface HalftoneDot {
+  x: number;
+  y: number;
+  r: number;
+  opacity: number;
+}
+
+function generateHalftoneCrescentDots(): HalftoneDot[] {
+  const dots: HalftoneDot[] = [];
+  const peakAngle = Math.PI * 0.25;
+  const radii = [25, 30, 35, 40, 45];
+
+  radii.forEach((radius, rowIdx) => {
+    const angularStep = 0.175;
+    const phase = rowIdx % 2 === 1 ? angularStep * 0.5 : 0;
+
+    for (let theta = phase; theta < Math.PI * 2; theta += angularStep) {
+      const cosDiff = Math.cos(theta - peakAngle);
+      const angularWeight = Math.max(0, (cosDiff + 0.56) / 1.56);
+      if (angularWeight <= 0.05) continue;
+
+      const easedAngular = Math.pow(angularWeight, 1.28);
+      const radialCenter = 35.5 + 2.2 * cosDiff;
+      const radialSpan = 4.5 + 7.5 * easedAngular;
+      const radialWeight = Math.max(0, 1 - Math.abs(radius - radialCenter) / radialSpan);
+      if (radialWeight <= 0.05) continue;
+
+      const strength = easedAngular * radialWeight;
+      const dotR = Number((2.15 * Math.pow(strength, 0.78)).toFixed(2));
+      if (dotR < 0.32) continue;
+
+      dots.push({
+        x: Number((Math.cos(theta) * radius).toFixed(2)),
+        y: Number((Math.sin(theta) * radius).toFixed(2)),
+        r: dotR,
+        opacity: Number(Math.min(1, 0.4 + strength * 0.65).toFixed(2)),
+      });
+    }
+  });
+
+  return dots;
+}
+
+function renderCursorRingSvg(variant: CursorVariant, dots: HalftoneDot[]) {
+  switch (variant) {
+    case 'aurora-prism':
+      return (
+        <svg viewBox="-50 -50 100 100" width="66" height="66">
+          <defs>
+            <linearGradient id="aurora-arc-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="var(--cursor-primary)" />
+              <stop offset="55%" stopColor="var(--cursor-secondary, #a78bfa)" />
+              <stop offset="100%" stopColor="#38bdf8" />
+            </linearGradient>
+          </defs>
+          <circle
+            cx="0"
+            cy="0"
+            r="34"
+            fill="none"
+            stroke="url(#aurora-arc-grad)"
+            strokeWidth="2.4"
+            strokeDasharray="46 18 22 18"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="24"
+            fill="none"
+            stroke="var(--cursor-secondary, #a78bfa)"
+            strokeOpacity="0.6"
+            strokeWidth="1.3"
+            strokeDasharray="12 16"
+          />
+          {[0, 90, 180, 270].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            return (
+              <circle
+                key={deg}
+                cx={Math.cos(rad) * 41}
+                cy={Math.sin(rad) * 41}
+                r="2.1"
+                fill="var(--cursor-primary)"
+              />
+            );
+          })}
+        </svg>
+      );
+
+    case 'sakura-petal':
+      return (
+        <svg viewBox="-50 -50 100 100" width="64" height="64">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <g key={deg} transform={`rotate(${deg})`}>
+              <path
+                d="M0,-39 C7,-35 9,-25 0,-19 C-9,-25 -7,-35 0,-39 Z"
+                fill="var(--cursor-primary)"
+                fillOpacity="0.28"
+                stroke="var(--cursor-primary)"
+                strokeWidth="1.5"
+              />
+              <circle cx="0" cy="-42" r="1.4" fill="var(--cursor-secondary, #fb7185)" />
+            </g>
+          ))}
+          <circle
+            cx="0"
+            cy="0"
+            r="17"
+            fill="none"
+            stroke="var(--cursor-secondary, #fb7185)"
+            strokeOpacity="0.55"
+            strokeWidth="1.2"
+            strokeDasharray="4 5"
+          />
+        </svg>
+      );
+
+    case 'cyber-reticle':
+      return (
+        <svg viewBox="-50 -50 100 100" width="64" height="64">
+          {/* Corner HUD targeting brackets */}
+          {[0, 90, 180, 270].map((deg) => (
+            <g key={deg} transform={`rotate(${deg})`}>
+              <path
+                d="M18,-32 L32,-32 L32,-18"
+                fill="none"
+                stroke="var(--cursor-primary)"
+                strokeWidth="2.4"
+                strokeLinecap="square"
+              />
+              <line
+                x1="0"
+                y1="-39"
+                x2="0"
+                y2="-30"
+                stroke="var(--cursor-secondary, #ff2a85)"
+                strokeWidth="2"
+              />
+            </g>
+          ))}
+          <circle
+            cx="0"
+            cy="0"
+            r="22"
+            fill="none"
+            stroke="var(--cursor-secondary, #ff2a85)"
+            strokeOpacity="0.72"
+            strokeWidth="1.4"
+            strokeDasharray="8 6"
+          />
+        </svg>
+      );
+
+    case 'solar-eclipse':
+      return (
+        <svg viewBox="-50 -50 100 100" width="66" height="66">
+          <defs>
+            <linearGradient id="solar-corona-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="var(--cursor-primary)" />
+              <stop offset="100%" stopColor="var(--cursor-secondary, #fb7185)" />
+            </linearGradient>
+          </defs>
+          <circle
+            cx="0"
+            cy="0"
+            r="30"
+            fill="none"
+            stroke="url(#solar-corona-grad)"
+            strokeWidth="2.4"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="23"
+            fill="none"
+            stroke="var(--cursor-primary)"
+            strokeOpacity="0.5"
+            strokeWidth="1.2"
+            strokeDasharray="18 8"
+          />
+          {Array.from({ length: 12 }).map((_, i) => {
+            const deg = i * 30;
+            const len = i % 3 === 0 ? 43 : 38;
+            return (
+              <line
+                key={deg}
+                x1="0"
+                y1="-33"
+                x2="0"
+                y2={-len}
+                stroke={i % 2 === 0 ? 'var(--cursor-primary)' : 'var(--cursor-secondary, #fb7185)'}
+                strokeWidth={i % 3 === 0 ? '2' : '1.3'}
+                strokeLinecap="round"
+                transform={`rotate(${deg})`}
+              />
+            );
+          })}
+        </svg>
+      );
+
+    case 'abyss-sonar':
+      return (
+        <svg viewBox="-50 -50 100 100" width="66" height="66">
+          <circle
+            cx="0"
+            cy="0"
+            r="36"
+            fill="none"
+            stroke="var(--cursor-primary)"
+            strokeOpacity="0.75"
+            strokeWidth="1.8"
+            strokeDasharray="28 10 8 10"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="25"
+            fill="none"
+            stroke="var(--cursor-secondary, #3b82f6)"
+            strokeOpacity="0.85"
+            strokeWidth="2"
+            strokeDasharray="18 14"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="0"
+            cy="-36"
+            r="3"
+            fill="var(--cursor-primary)"
+          />
+          <circle
+            cx="0"
+            cy="36"
+            r="2.2"
+            fill="var(--cursor-secondary, #3b82f6)"
+          />
+        </svg>
+      );
+
+    case 'halftone-crescent':
+    default:
+      return (
+        <svg viewBox="-50 -50 100 100" width="60" height="60">
+          {dots.map((d, idx) => (
+            <circle
+              key={idx}
+              cx={d.x}
+              cy={d.y}
+              r={d.r}
+              fill="var(--cursor-primary)"
+              fillOpacity={d.opacity}
+            />
+          ))}
+        </svg>
+      );
+  }
+}
+
+export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
+  enabled,
+  cursorVariant,
+  themeId,
+}) => {
+  const [isFinePointer, setIsFinePointer] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
+      : false
+  );
+
+  const dots = useMemo(() => generateHalftoneCrescentDots(), []);
+
+  const auraRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const centerRef = useRef<HTMLDivElement | null>(null);
+  const rippleLayerRef = useRef<HTMLDivElement | null>(null);
+  const touchLayerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const onChange = () => setIsFinePointer(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const active = enabled && isFinePointer;
+    document.documentElement.classList.toggle('custom-cursor-active', active);
+    return () => {
+      document.documentElement.classList.remove('custom-cursor-active');
+    };
+  }, [enabled, isFinePointer]);
+
+  // Mouse cursor tracking + Universal Touch EFX for non-mouse / hybrid users
+  useEffect(() => {
+    if (!enabled) return;
+
+    let visible = false;
+    let targetX = -200;
+    let targetY = -200;
+    let ringX = -200;
+    let ringY = -200;
+    let auraX = -200;
+    let auraY = -200;
+    let prevX = -200;
+    let prevY = -200;
+    let angle = 0;
+    let currentScale = 1;
+    let targetScale = 1;
+    let isPressed = false;
+    let hoverMode: 'default' | 'interactive' | 'text' = 'default';
+    let lastTime = performance.now();
+    let rafId = 0;
+
+    // Active touch/pen contacts map for multi-touch halos & trails
+    const touchContacts = new Map<
+      number,
+      {
+        halo: HTMLDivElement;
+        lastTrailAt: number;
+        lastTrailX: number;
+        lastTrailY: number;
+      }
+    >();
+
+    const setVisibility = (show: boolean) => {
+      visible = show;
+      const op = show ? '1' : '0';
+      if (auraRef.current) auraRef.current.style.opacity = op;
+      if (ringRef.current) ringRef.current.style.opacity = op;
+      if (centerRef.current) centerRef.current.style.opacity = op;
+    };
+
+    const detectHoverMode = (el: EventTarget | null) => {
+      if (!(el instanceof Element)) return 'default';
+      if (el.closest('iframe')) {
+        setVisibility(false);
+        return 'default';
+      }
+      if (
+        el.closest(
+          'button, a, select, [role="button"], [role="tab"], .sidebar-file-item, .editor-tab, .theme-option-card, .lang-card, .palette-item, .workspace-resizer, .io-divider, .ai-issue-card'
+        )
+      ) {
+        return 'interactive';
+      }
+      if (el.closest('.monaco-editor, textarea, input[type="text"], .programiz-terminal')) {
+        return 'text';
+      }
+      return 'default';
+    };
+
+    const spawnTouchBurst = (x: number, y: number, isRelease = false) => {
+      const layer = touchLayerRef.current;
+      if (!layer) return;
+
+      // Expanding primary + secondary shockwave ring
+      const ripple = document.createElement('span');
+      ripple.className = isRelease ? 'touch-tap-ripple is-release' : 'touch-tap-ripple';
+      ripple.style.left = `${x}px`;
+      ripple.style.top = `${y}px`;
+      layer.appendChild(ripple);
+      setTimeout(() => ripple.remove(), isRelease ? 380 : 520);
+
+      if (isRelease) return;
+
+      // Radial burst sparks/petals
+      const count = cursorVariant === 'sakura-petal' ? 6 : 7;
+      for (let i = 0; i < count; i++) {
+        const spark = document.createElement('span');
+        spark.className = `touch-burst-spark variant-${cursorVariant}`;
+        const theta = ((Math.PI * 2) / count) * i + (Math.random() - 0.5) * 0.45;
+        const dist = 24 + Math.random() * 24;
+        spark.style.left = `${x}px`;
+        spark.style.top = `${y}px`;
+        spark.style.setProperty('--tx', `${(Math.cos(theta) * dist).toFixed(1)}px`);
+        spark.style.setProperty('--ty', `${(Math.sin(theta) * dist).toFixed(1)}px`);
+        spark.style.setProperty('--rot', `${Math.round((theta * 180) / Math.PI)}deg`);
+        layer.appendChild(spark);
+        setTimeout(() => spark.remove(), 480);
+      }
+    };
+
+    const spawnTouchTrail = (x: number, y: number) => {
+      const layer = touchLayerRef.current;
+      if (!layer) return;
+      if (layer.childElementCount > 45) return; // cap DOM nodes during fast swipes
+
+      const mote = document.createElement('span');
+      mote.className = `touch-trail-mote variant-${cursorVariant}`;
+      mote.style.left = `${x}px`;
+      mote.style.top = `${y}px`;
+      layer.appendChild(mote);
+      setTimeout(() => mote.remove(), 420);
+    };
+
+    const isTouchLike = (e: PointerEvent) =>
+      e.pointerType === 'touch' || e.pointerType === 'pen';
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (isTouchLike(e)) {
+        const contact = touchContacts.get(e.pointerId);
+        if (contact) {
+          contact.halo.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+          const now = performance.now();
+          const moved = Math.hypot(
+            e.clientX - contact.lastTrailX,
+            e.clientY - contact.lastTrailY
+          );
+          if (now - contact.lastTrailAt > 26 && moved > 10) {
+            contact.lastTrailAt = now;
+            contact.lastTrailX = e.clientX;
+            contact.lastTrailY = e.clientY;
+            spawnTouchTrail(e.clientX, e.clientY);
+          }
+        }
+        return;
+      }
+
+      if (!isFinePointer) return;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!visible) {
+        ringX = targetX;
+        ringY = targetY;
+        auraX = targetX;
+        auraY = targetY;
+        prevX = targetX;
+        prevY = targetY;
+        setVisibility(true);
+      }
+      hoverMode = detectHoverMode(e.target);
+      if (e.target instanceof Element && !e.target.closest('iframe') && !visible) {
+        setVisibility(true);
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('iframe')) return;
+
+      if (isTouchLike(e)) {
+        // Hide fine mouse cursor on touch interaction
+        if (visible) setVisibility(false);
+
+        spawnTouchBurst(e.clientX, e.clientY, false);
+        const layer = touchLayerRef.current;
+        if (layer) {
+          const existing = touchContacts.get(e.pointerId);
+          if (existing) existing.halo.remove();
+
+          const halo = document.createElement('div');
+          halo.className = `touch-contact-halo variant-${cursorVariant}`;
+          halo.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+          layer.appendChild(halo);
+          touchContacts.set(e.pointerId, {
+            halo,
+            lastTrailAt: performance.now(),
+            lastTrailX: e.clientX,
+            lastTrailY: e.clientY,
+          });
+        }
+        return;
+      }
+
+      if (!isFinePointer) return;
+      isPressed = true;
+      targetX = e.clientX;
+      targetY = e.clientY;
+
+      if (rippleLayerRef.current) {
+        const ripple = document.createElement('span');
+        ripple.className = `cursor-click-ripple variant-${cursorVariant}`;
+        ripple.style.left = `${e.clientX}px`;
+        ripple.style.top = `${e.clientY}px`;
+        rippleLayerRef.current.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 420);
+      }
+    };
+
+    const onPointerUpOrCancel = (e: PointerEvent) => {
+      if (isTouchLike(e)) {
+        const contact = touchContacts.get(e.pointerId);
+        if (contact) {
+          contact.halo.classList.add('is-leaving');
+          const el = contact.halo;
+          setTimeout(() => el.remove(), 220);
+          touchContacts.delete(e.pointerId);
+        }
+        spawnTouchBurst(e.clientX, e.clientY, true);
+        return;
+      }
+      isPressed = false;
+    };
+
+    const onPointerLeave = () => {
+      setVisibility(false);
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (visible && isFinePointer) {
+        const vx = targetX - prevX;
+        const vy = targetY - prevY;
+        const speed = Math.min(60, Math.hypot(vx, vy));
+        prevX = targetX;
+        prevY = targetY;
+
+        const ringLerp = 1 - Math.pow(0.00001, dt);
+        const auraLerp = 1 - Math.pow(0.001, dt);
+
+        ringX += (targetX - ringX) * ringLerp;
+        ringY += (targetY - ringY) * ringLerp;
+        auraX += (targetX - auraX) * auraLerp;
+        auraY += (targetY - auraY) * auraLerp;
+
+        const spinFactor =
+          cursorVariant === 'cyber-reticle'
+            ? 90
+            : cursorVariant === 'sakura-petal'
+            ? 65
+            : cursorVariant === 'solar-eclipse'
+            ? 85
+            : 125;
+        const baseSpin = hoverMode === 'interactive' ? spinFactor * 1.75 : spinFactor;
+        angle = (angle + dt * (baseSpin + speed * 4.2)) % 360;
+
+        const baseScale =
+          hoverMode === 'interactive' ? 1.28 : hoverMode === 'text' ? 0.82 : 1;
+        const breathe = 1 + 0.045 * Math.sin(now * 0.0065);
+        targetScale = baseScale * (isPressed ? 0.76 : breathe);
+        currentScale += (targetScale - currentScale) * Math.min(1, dt * 20);
+
+        if (centerRef.current) {
+          const centerScale = isPressed ? 0.75 : hoverMode === 'interactive' ? 1.38 : 1;
+          centerRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%) scale(${centerScale})`;
+        }
+
+        if (ringRef.current) {
+          ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%) rotate(${angle.toFixed(2)}deg) scale(${currentScale.toFixed(3)})`;
+        }
+
+        if (auraRef.current) {
+          const auraScale = hoverMode === 'interactive' ? 1.24 : isPressed ? 0.9 : 1;
+          auraRef.current.style.transform = `translate3d(${auraX}px, ${auraY}px, 0) translate(-50%, -50%) scale(${auraScale})`;
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true });
+    window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeave);
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUpOrCancel);
+      window.removeEventListener('pointercancel', onPointerUpOrCancel);
+      document.removeEventListener('mouseleave', onPointerLeave);
+      touchContacts.forEach((c) => c.halo.remove());
+      touchContacts.clear();
+    };
+  }, [enabled, isFinePointer, cursorVariant]);
+
+  if (!enabled) return null;
+
+  return (
+    <div
+      className={`mouse-overlay-root cursor-variant-${cursorVariant} theme-${themeId}`}
+      aria-hidden="true"
+    >
+      {isFinePointer && (
+        <>
+          {/* Overlay Animation 1: Smooth Ambient Theme Glow Aura */}
+          <div ref={auraRef} className="cursor-aura-overlay" />
+
+          {/* Overlay Animation 2: Bespoke Theme Cursor Ring */}
+          <div ref={ringRef} className={`cursor-halftone-ring variant-${cursorVariant}`}>
+            {renderCursorRingSvg(cursorVariant, dots)}
+          </div>
+
+          {/* Exact Precision Centre Point */}
+          <div ref={centerRef} className={`cursor-center-dot variant-${cursorVariant}`} />
+
+          {/* Mouse Click Pulse Ripples */}
+          <div ref={rippleLayerRef} className="cursor-ripple-layer" />
+        </>
+      )}
+
+      {/* Touch EFX Layer for non-mouse & hybrid touch/pen users */}
+      <div ref={touchLayerRef} className="touch-efx-layer" />
+    </div>
+  );
+};

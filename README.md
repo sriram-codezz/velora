@@ -1,64 +1,128 @@
-# Velora — AI-Powered Online Compiler
+<div align="center">
+  <img src="public/logo.svg" alt="nexcode logo" width="64" height="64" />
+  <h1>nexcode</h1>
+  <p><strong>Run any language. Anywhere.</strong></p>
+  <p>A fast, multi-language web IDE featuring Monaco Editor, smart syntax prediction, a live interactive PTY Output terminal, a built-in HTML/CSS/JS browser, and 5 curated themes.</p>
+</div>
 
-Velora is an AI-powered online compiler and sandboxed code runner built with Next.js (App Router), TypeScript, CodeMirror 6, React Flow, `xterm.js`, and a swappable `ExecutionProvider` architecture.
+---
 
-See [docs/BUILD_PLAN.md](./docs/BUILD_PLAN.md) for the full architecture and roadmap.
+## Features
 
-## Implemented Features (Phases 1–5)
+### 1. Smooth Multi-Language Workspace
+- **Instant File & Tab Switching**: Uses Monaco Editor's `ITextModel` caching so switching files preserves cursor position, scroll state, and undo/redo history with zero editor remounting.
+- **Flexible Split Layouts**: Switch between **Code + I/O**, **Browser**, **3-Way** (Editor + Built-in Browser + Output), and **Focus** modes with smooth draggable splitters.
+- **27 Supported Languages**:
+  - **Systems**: C, C++, Go, Rust, Haskell
+  - **Web & Browser**: HTML5, CSS3, JavaScript, TypeScript, SVG
+  - **Scripting**: Python, Bash/Shell, PHP, Ruby, Lua, Perl
+  - **JVM & Mobile**: Java, C#, Kotlin, Swift, Dart, Scala
+  - **Data & Markup**: SQL (SQLite3), Markdown, JSON, YAML
+- **Command Palette (`Ctrl/Cmd + K`)**: Jump between files, switch themes, create language starter templates, or trigger runs from anywhere.
 
-- **20 Languages & SEO Routes:** `/python`, `/javascript`, `/typescript`, `/c`, `/cpp`, `/java`, `/go`, `/rust`, `/csharp`, `/php`, `/kotlin`, `/ruby`, `/swift`, `/dart`, `/r`, `/bash`, `/sql`, `/scala`, `/lua`, `/haskell` with starter templates and `localStorage` autosave.
-- **Swappable Execution Engine:** `ExecutionProvider` interface (`src/lib/execution/provider.ts`) with `PistonProvider`, `Judge0Provider`, `MockProvider`, automatic failover (`runWithFailover`), and strict sandbox limits (5s CPU, 10s wall clock, 256 MB RAM, 64 KB output cap).
-- **In-Browser JavaScript Runner:** Isolated Web Worker execution with a 5s infinite-loop timeout.
-- **10 Themes & Motion Layer:**
-  - 5 animated themes (`Liquid Glass` with Chromium-gated SVG refraction, `Aurora`, `Synthwave Grid`, `Nebula Drift`, `Code Rain`) using `ogl` WebGL / Canvas 2D at reduced DPR with tab/idle pausing and <45fps auto-degradation.
-  - 5 static themes (`Midnight Pro`, `Paper Light`, `Retro CRT`, `Sakura Pastel`, `High Contrast`) meeting WCAG AA contrast.
-  - 10 custom 32×32 SVG cursors (`pointer: fine` only), cursor trails (paused while typing), spotlight glow, magnetic Run button, skippable startup sequence, Performance mode toggle, and `prefers-reduced-motion` support.
-- **AI Error Spotter & Flowchart Visualizer:**
-  - `/api/ai/explain` (`find-bugs`, `explain`, `line-by-line`) with CodeMirror squiggles and an explicit diff-review modal before applying any fix.
-  - `/api/ai/visualize` generating Zod-validated flowcharts laid out with React Flow + Dagre, step-by-step Play mode, click-to-jump lines, and Mermaid / SVG / PNG export.
-  - 20k char cap, 10 req/min/IP rate limits, 24h SHA-256 caching, 30s timeout with single retry, and XML-isolated untrusted user code prompts.
-- **Power Features & Hardening:**
-  - Interactive `xterm.js` PTY terminal over Piston WebSocket, `/s/[id]` share links (`/api/share`), `Ctrl/Cmd+K` Command Palette, lazy-loaded Vim mode, Zen mode, code formatter, file upload/download, PWA manifest + service worker, `/terms`, `/api/health?deep=1` canary probes, CSP headers, Golden tests, Playwright E2E, k6 load script, and GitHub Actions CI.
+### 2. Smart Auto-Completion & Syntax Prediction
+- **Context-Aware Autocomplete**: Built-in Monaco IntelliSense (TS/JS/HTML/CSS/JSON) plus custom completion providers for keywords, standard library patterns, and parameterized Tab-stop snippets across supported languages.
+- **Inline Ghost-Text Predictions**: Predicts common structures (`#include`, `int main`, `for` loops, `def`, `try/except`, HTML tag auto-closing, and in-file symbol completions) inline as you type—toggleable via **Predict On/Off**.
+- **Live Syntax Diagnostics**: Real-time bracket/quote balance validation alongside compiler error line markers and one-click line jumps.
+
+### 3. Interactive PTY Terminal & Batch Split I/O
+- **Interactive Output Terminal (Default)**: Executes programs inside a real Linux pseudo-terminal (`pty`) over Server-Sent Events (`/api/sessions`). Prompts such as `printf("Enter count: ");` flush immediately before `scanf`, allowing you to type input directly inline inside the **Output** pane.
+- **Side-by-Side Batch I/O Toggle**: Switch anytime between the unified interactive terminal and dedicated side-by-side **Input (`stdin`)** / **Output (`stdout/stderr`)** panes with sample input presets.
+- **Fast Compiled Binary Cache**: C, C++, and Java compilations are cached by `sha256` content hash in `/tmp/c-studio-bin-cache` so repeated runs with new inputs skip recompilation.
+
+### 4. Built-in Live HTML Browser
+- Real-time sandboxed preview for **HTML**, **CSS**, **Markdown**, and **SVG** files.
+- Automatically resolves relative `<link rel="stylesheet" href="...">` and `<script src="...">` references against files in your workspace.
+- Includes **Back / Forward / Reload** controls, file-picker address bar, **Desktop / Tablet / Mobile** viewport presets, **Live / Paused** auto-refresh toggle, **Open in New Tab**, and a collapsible **Browser DevTools Console**.
+
+### 5. Curated Themes & Custom Halftone Cursor
+- **5 Built-in Themes**:
+  - **Frost Glass** — Soft mint-slate sidebar with crisp white workspace and obsidian pills
+  - **Warm Silk** — Alabaster sidebar with warm peach ambient gradient glow
+  - **Obsidian Dock** — Dual-rail icon dock and midnight-violet sidebar with electric violet highlights
+  - **Midnight Studio** — Carbon dark mode with sky-cyan accents
+  - **Emerald Slate** — Nordic dark pine and mint contrast
+- **Theme-Synced Halftone Cursor & Micro-Interactions**: Rotating SVG halftone dot-matrix crescent cursor with a precision centre dot, ambient glow aura, click ripple bursts, and smooth spring hover scale-up animations on buttons and controls.
+
+---
+
+## Tech Stack
+
+- **Frontend**: React 18, TypeScript, Vite, Monaco Editor (`edcore.main` + selective language bundles), `lucide-react`, `marked`
+- **Backend**: Node.js, Express, `esbuild` (TypeScript transpilation), Python `pty` interactive runner + local compilers/runtimes (`gcc`, `g++`, `python3`, `node`, `javac`/`java`, `bash`, `sqlite3`, and any additional installed toolchains)
+
+---
 
 ## Getting Started
 
-1. Copy environment defaults:
+### Prerequisites
+- **Node.js** `>= 18` and **npm**
+- **Python 3** (used for Python execution, in-memory SQLite3 SQL execution, and the interactive PTY bridge)
+- Optional local compilers/interpreters for native execution (`gcc`, `g++`, `javac`/`java`, `go`, `rustc`, `php`, `ruby`, `lua`, etc.)
+
+### Installation & Running
 
 ```bash
-cp .env.example .env.local
+# 1. Install dependencies
+npm install
+
+# 2. Start development mode (Express runner API + Vite HMR)
+npm run dev
 ```
 
-2. Install dependencies:
+For a production build and unified server:
 
 ```bash
-pnpm install
+npm run build
+npm run preview
 ```
 
-3. Start a local execution engine (optional — JavaScript runs in-browser without Docker, or set `EXECUTION_PROVIDER=mock` in `.env.local` for UI testing):
+By default, the production server listens on `http://localhost:3001` (configurable via `PORT`).
 
-```bash
-docker compose up -d
-```
+---
 
-4. Run the development server:
+## Keyboard Shortcuts
 
-```bash
-pnpm dev
-```
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd + Enter` | Run code / Refresh browser preview |
+| `Ctrl/Cmd + K` | Open Command Palette |
+| `Ctrl/Cmd + B` | Toggle Workspace Sidebar |
+| `Ctrl/Cmd + Shift + B` | Toggle Built-in Browser |
+| `Ctrl + C` *(in terminal)* | Stop active execution |
 
-## Verification & Quality Checks
+---
 
-```bash
-pnpm test          # Unit tests + golden matrix schema checks
-pnpm typecheck     # TypeScript check
-pnpm lint          # ESLint / Next lint
-pnpm build         # Production Next.js build
-pnpm test:golden   # Live golden suite (set RUN_GOLDEN=1 against Piston/Judge0)
-pnpm test:e2e      # Playwright cross-browser & mobile E2E tests
-```
+## Project Structure
 
-Load testing with k6 (`tests/load/k6-run.js`):
-
-```bash
-k6 run tests/load/k6-run.js
+```text
+├── public/
+│   └── logo.svg                 # nexcode vector favicon
+├── server/
+│   └── index.js                 # Express API, PTY session streaming, binary cache, static dist server
+├── src/
+│   ├── components/
+│   │   ├── BuiltInBrowser.tsx   # Live HTML/CSS/MD/SVG browser & DevTools console
+│   │   ├── CodeEditorPane.tsx   # Offline Monaco Editor wrapper & diagnostics
+│   │   ├── CommandPalette.tsx   # Quick switcher modal (Ctrl/Cmd+K)
+│   │   ├── IOPanel.tsx          # Interactive Output terminal & Split Batch I/O
+│   │   ├── LanguagePickerModal.tsx
+│   │   ├── MouseCursorOverlay.tsx # Halftone crescent cursor & 2x overlay animations
+│   │   ├── StudioLogo.tsx       # Theme-aware circle & app-icon brand marks
+│   │   └── ThemeModal.tsx       # Visual theme selector gallery
+│   ├── data/
+│   │   ├── defaultWorkspace.ts
+│   │   └── languages.ts         # 27-language registry & starter templates
+│   ├── editor/
+│   │   ├── monacoSetup.ts       # Selective Monaco core, workers & languages
+│   │   └── syntaxPrediction.ts  # Snippets, symbol cache & inline ghost predictions
+│   ├── styles/
+│   │   └── app.css              # Responsive layout, theme tokens & animations
+│   ├── themes/
+│   │   └── themes.ts            # 5 themes + Monaco & cursor color tokens
+│   ├── App.tsx                  # Workspace shell & state orchestration
+│   └── types.ts                 # Shared TypeScript interfaces
+├── index.html
+├── package.json
+└── vite.config.ts
 ```

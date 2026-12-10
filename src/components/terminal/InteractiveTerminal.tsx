@@ -97,9 +97,24 @@ export function InteractiveTerminal({
     fitRef.current?.fit();
     term.writeln(`\r\n\x1b[36m▶ Running ${langConfig.fileName}...\x1b[0m`);
 
-    const wsUrl =
-      process.env.NEXT_PUBLIC_PISTON_WS_URL ||
-      "ws://localhost:2000/api/v2/connect";
+    const configuredWsUrl = process.env.NEXT_PUBLIC_PISTON_WS_URL?.trim();
+    const isLocalHost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1");
+
+    if (!configuredWsUrl && !isLocalHost) {
+      setStatus("error");
+      setErrorNote(
+        "Interactive PTY requires NEXT_PUBLIC_PISTON_WS_URL (wss://...) in your deployment environment. Use Run + Input (stdin) for Python, JavaScript, and TypeScript.",
+      );
+      term.writeln(
+        "\r\n\x1b[33mInteractive PTY is not configured for this deployment. Use Run + Input (stdin).\x1b[0m",
+      );
+      return;
+    }
+
+    const wsUrl = configuredWsUrl || "ws://localhost:2000/api/v2/connect";
 
     let ws: WebSocket;
     try {

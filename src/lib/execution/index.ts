@@ -5,6 +5,23 @@ import type { ExecutionProvider, ExecutionRequest, ExecutionResult } from "./pro
 
 export type ProviderKind = "piston" | "judge0" | "mock";
 
+export function isHostedRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.env.RAILWAY_ENVIRONMENT ||
+      process.env.FLY_APP_NAME,
+  );
+}
+
+export function hasRemoteExecutionConfig(): boolean {
+  return Boolean(
+    process.env.EXECUTION_PROVIDER?.trim() ||
+      process.env.PISTON_URL?.trim() ||
+      process.env.JUDGE0_URL?.trim(),
+  );
+}
+
 export function createProvider(kind: ProviderKind): ExecutionProvider {
   switch (kind) {
     case "judge0":
@@ -18,7 +35,7 @@ export function createProvider(kind: ProviderKind): ExecutionProvider {
 }
 
 export function getConfiguredProviders(): ExecutionProvider[] {
-  const configured = (process.env.EXECUTION_PROVIDER || "piston").toLowerCase();
+  const configured = (process.env.EXECUTION_PROVIDER || "").trim().toLowerCase();
 
   if (configured === "mock") {
     return [new MockProvider()];
@@ -32,6 +49,22 @@ export function getConfiguredProviders(): ExecutionProvider[] {
     return providers;
   }
 
+  if (configured === "piston") {
+    const providers: ExecutionProvider[] = [new PistonProvider()];
+    if (process.env.JUDGE0_URL) {
+      providers.push(new Judge0Provider());
+    }
+    return providers;
+  }
+
+  if (!process.env.PISTON_URL?.trim() && process.env.JUDGE0_URL?.trim()) {
+    return [new Judge0Provider()];
+  }
+
+  if (isHostedRuntime() && !hasRemoteExecutionConfig()) {
+    return [];
+  }
+
   const providers: ExecutionProvider[] = [new PistonProvider()];
   if (process.env.JUDGE0_URL) {
     providers.push(new Judge0Provider());
@@ -43,6 +76,20 @@ export async function runWithFailover(
   request: ExecutionRequest,
   providers: ExecutionProvider[] = getConfiguredProviders(),
 ): Promise<ExecutionResult> {
+  if (providers.length === 0) {
+    return {
+      stdout: "",
+      stderr: "",
+      compileOutput: "",
+      exitCode: 1,
+      timeMs: 0,
+      memoryKb: 0,
+      provider: "vercel-browser-only",
+      error:
+        "No remote compiler backend is configured for this deployment. Python, JavaScript, and TypeScript run directly in your browser. To compile other languages (C, C++, Java, Go, Rust, etc.) on Vercel, set PISTON_URL or JUDGE0_URL (or EXECUTION_PROVIDER=mock) in Environment Variables.",
+    };
+  }
+
   let lastError: unknown;
 
   for (const provider of providers) {
@@ -66,7 +113,7 @@ export async function runWithFailover(
     timeMs: 0,
     memoryKb: 0,
     provider: providers[0]?.name ?? "piston",
-    error: `Execution sandbox unreachable (${detail}). If running locally, start Piston via \`docker compose up -d\` or switch to Python / JavaScript to run directly in your browser.`,
+    error: `Execution sandbox unreachable (${detail}). If running locally, start Piston via \`docker compose up -d\`, or switch to Python / JavaScript / TypeScript to run directly in your browser.`,
   };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/execution/error-parser";
 import { runJavaScriptInWorker } from "@/lib/execution/local-runners/javascript";
 import { runPythonInWorker } from "@/lib/execution/local-runners/python";
+import { runTypeScriptInWorker } from "@/lib/execution/local-runners/typescript";
 import { formatSourceCode } from "@/lib/format";
 import { DEFAULT_LANGUAGE_ID, LANGUAGES, getLanguage } from "@/lib/languages";
 import { EASE_SILK, PANEL_TRANSITION, TAB_TRANSITION } from "@/lib/motion";
@@ -194,10 +196,15 @@ export function CompilerWorkspace({
       const workerResult =
         langConfig.id === "python"
           ? await runPythonInWorker(code, stdin)
-          : await runJavaScriptInWorker(code, stdin);
+          : langConfig.id === "typescript"
+            ? await runTypeScriptInWorker(code, stdin)
+            : await runJavaScriptInWorker(code, stdin);
+      const diagSource = [workerResult.compileOutput, workerResult.stderr]
+        .filter(Boolean)
+        .join("\n");
       const parsedDiags =
-        workerResult.exitCode !== 0 && workerResult.stderr
-          ? parseCompilerDiagnostics(langConfig.id, workerResult.stderr, code)
+        workerResult.exitCode !== 0 && diagSource
+          ? parseCompilerDiagnostics(langConfig.id, diagSource, code)
           : [];
       setResult({ ...workerResult, diagnostics: parsedDiags });
       setIsRunning(false);
@@ -858,12 +865,12 @@ export function CompilerWorkspace({
               </div>
               <div className="flex items-center gap-3 text-[11px] text-text-muted">
                 <span>Autosaved</span>
-                <a
+                <Link
                   href="/terms"
                   className="underline-offset-2 hover:text-text hover:underline"
                 >
                   Terms
-                </a>
+                </Link>
               </div>
             </div>
 

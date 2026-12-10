@@ -85,7 +85,7 @@ console.log("Fibonacci(8):", fibonacci(8).join(", "));
     pistonVersion: "5.0.3",
     judge0Id: 74,
     editorPack: "typescript",
-    supportsBrowserRunner: false,
+    supportsBrowserRunner: true,
     mvp: true,
     template: `interface Task {
   id: number;

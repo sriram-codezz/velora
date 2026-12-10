@@ -22,6 +22,7 @@ function createPyodideWorker(): Worker {
       const { id, code, stdin } = event.data;
       try {
         const pyodide = await getPyodide();
+        self.postMessage({ id, type: "ready" });
         const startedAt = performance.now();
 
         pyodide.globals.set("__velora_code__", String(code));
@@ -161,40 +162,67 @@ export function runPythonInWorker(
     }
 
     const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const loadTimeoutMs = 45_000;
     let settled = false;
+    let execTimer: ReturnType<typeof setTimeout> | null = null;
 
     const cleanupListeners = () => {
-      clearTimeout(timer);
+      clearTimeout(loadTimer);
+      if (execTimer) clearTimeout(execTimer);
       worker.removeEventListener("message", onMessage);
       worker.removeEventListener("error", onError);
     };
 
-    const timer = setTimeout(() => {
+    const loadTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
       cleanupListeners();
       resetPyodideWorker();
       resolve({
         stdout: "",
-        stderr: `Python execution timed out after ${Math.round(timeoutMs / 1000)}s.`,
+        stderr:
+          "Python runtime (Pyodide) took too long to initialize. Check your network connection and try again.",
         compileOutput: "",
         exitCode: 124,
-        timeMs: timeoutMs,
+        timeMs: loadTimeoutMs,
         memoryKb: 0,
         timedOut: true,
         provider: "pyodide-wasm",
       });
-    }, timeoutMs);
+    }, loadTimeoutMs);
 
     const onMessage = (event: MessageEvent) => {
       const data = event.data as {
         id?: string;
+        type?: string;
         stdout?: string;
         stderr?: string;
         exitCode?: number;
         timeMs?: number;
       };
       if (data?.id !== runId || settled) return;
+
+      if (data.type === "ready") {
+        clearTimeout(loadTimer);
+        execTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanupListeners();
+          resetPyodideWorker();
+          resolve({
+            stdout: "",
+            stderr: `Python execution timed out after ${Math.round(timeoutMs / 1000)}s.`,
+            compileOutput: "",
+            exitCode: 124,
+            timeMs: timeoutMs,
+            memoryKb: 0,
+            timedOut: true,
+            provider: "pyodide-wasm",
+          });
+        }, timeoutMs);
+        return;
+      }
+
       settled = true;
       cleanupListeners();
       resolve({
@@ -217,7 +245,7 @@ export function runPythonInWorker(
         stdout: "",
         stderr:
           event.message ||
-          "Pyodide failed to load. Check internet access or start local Piston via `docker compose up -d`.",
+          "Pyodide failed to load. Check internet access and try again.",
         compileOutput: "",
         exitCode: 1,
         timeMs: 0,

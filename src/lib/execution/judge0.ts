@@ -54,7 +54,25 @@ export class Judge0Provider implements ExecutionProvider {
     const h: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    if (this.token) {
+    const isRapidApi =
+      this.baseUrl.includes("rapidapi.com") ||
+      Boolean(process.env.JUDGE0_RAPIDAPI_HOST);
+    if (isRapidApi) {
+      const apiKey = this.token || process.env.RAPIDAPI_KEY;
+      const host =
+        process.env.JUDGE0_RAPIDAPI_HOST ||
+        (() => {
+          try {
+            return new URL(this.baseUrl).host;
+          } catch {
+            return "judge0-ce.p.rapidapi.com";
+          }
+        })();
+      if (apiKey) {
+        h["X-RapidAPI-Key"] = apiKey;
+      }
+      h["X-RapidAPI-Host"] = host;
+    } else if (this.token) {
       h["X-Auth-Token"] = this.token;
     }
     return h;

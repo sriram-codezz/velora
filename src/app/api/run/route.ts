@@ -5,6 +5,8 @@ import { runWithFailover } from "@/lib/execution";
 import { isSupportedLanguage } from "@/lib/languages";
 import { checkRateLimit, getClientIp } from "@/lib/ratelimit";
 
+export const maxDuration = 30;
+
 const RunRequestSchema = z.object({
   language: z.string().trim().min(1).max(32),
   code: z.string().max(100_000, "Code exceeds 100 KB limit"),

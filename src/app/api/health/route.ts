@@ -38,11 +38,24 @@ const CANARY_PROGRAMS: Record<string, { code: string; expected: string }> = {
 
 export async function GET(request: Request) {
   const providers = getConfiguredProviders();
-  const checks = await Promise.all(providers.map((p) => p.health()));
-  const anyHealthy = checks.some((c) => c.ok);
-
   const { searchParams } = new URL(request.url);
   const deep = searchParams.get("deep") === "1";
+
+  if (providers.length === 0 && !deep) {
+    return NextResponse.json(
+      {
+        status: "browser-only",
+        message:
+          "In-browser execution is active for Python, JavaScript, and TypeScript. Set PISTON_URL or JUDGE0_URL to enable remote compiled languages.",
+        providers: [],
+        timestamp: new Date().toISOString(),
+      },
+      { status: 200 },
+    );
+  }
+
+  const checks = await Promise.all(providers.map((p) => p.health()));
+  const anyHealthy = checks.some((c) => c.ok);
 
   if (!deep) {
     return NextResponse.json(

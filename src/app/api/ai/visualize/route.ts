@@ -18,6 +18,8 @@ import {
 import { isSupportedLanguage } from "@/lib/languages";
 import { checkRateLimit, getClientIp } from "@/lib/ratelimit";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
   const rate = await checkRateLimit(`ai:${ip}`, 10, 60_000);

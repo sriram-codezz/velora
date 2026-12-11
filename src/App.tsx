@@ -108,8 +108,27 @@ export function App() {
     return saved && STUDIO_THEMES.some((t) => t.id === saved) ? saved : 'frost';
   });
 
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsMobileViewport(e.matches);
+      if (e.matches) {
+        setSidebarOpen(false);
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const [mode, setMode] = useState<WorkspaceMode>('split-io');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? !window.matchMedia('(max-width: 768px)').matches : true
+  );
   const [splitPercent, setSplitPercent] = useState(52);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
@@ -133,7 +152,9 @@ export function App() {
   const eventSourceRef = useRef<EventSource | null>(null);
 
   const [predictionEnabled, setPredictionEnabled] = useState(true);
-  const [fontSize, setFontSize] = useState(14);
+  const [fontSize, setFontSize] = useState<number>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches ? 13 : 14
+  );
   const [wordWrap, setWordWrap] = useState(false);
   const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
   const [diagnosticsCount, setDiagnosticsCount] = useState(0);
@@ -264,10 +285,16 @@ export function App() {
     }
   }, []);
 
-  const handleSelectFile = useCallback((id: string) => {
-    setActiveFileId(id);
-    setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  }, []);
+  const handleSelectFile = useCallback(
+    (id: string) => {
+      setActiveFileId(id);
+      setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      if (isMobileViewport) {
+        setSidebarOpen(false);
+      }
+    },
+    [isMobileViewport]
+  );
 
   const handleUpdateContent = useCallback(
     (newContent: string) => {
@@ -717,20 +744,25 @@ export function App() {
     if (!el) return;
     setIsDraggingSplit(true);
     const rect = el.getBoundingClientRect();
+    const vertical = isMobileViewport;
 
     const onMove = (ev: PointerEvent) => {
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPercent(Math.min(74, Math.max(28, pct)));
+      const pct = vertical
+        ? ((ev.clientY - rect.top) / rect.height) * 100
+        : ((ev.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.min(76, Math.max(24, pct)));
     };
 
     const onUp = () => {
       setIsDraggingSplit(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const cycleTheme = () => {
@@ -832,7 +864,16 @@ export function App() {
           </aside>
         )}
 
-        {/* Primary Sidebar (Ref 1 / Ref 2 / Ref 3 styles) */}
+        {/* Mobile Sidebar Backdrop */}
+        {isMobileViewport && sidebarOpen && (
+          <div
+            className="mobile-sidebar-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Primary Sidebar (Ref 1 / Ref 2 / Ref 3 styles; slide-over drawer on mobile) */}
         {sidebarOpen && (
           <aside className="studio-sidebar">
             <div className="sidebar-header">
@@ -968,17 +1009,32 @@ export function App() {
             </div>
 
             <div className="sidebar-menu-group">
-              <button className="sidebar-nav-pill" onClick={() => setWelcomeModalOpen(true)}>
+              <button
+                className="sidebar-nav-pill"
+                onClick={() => {
+                  setWelcomeModalOpen(true);
+                  if (isMobileViewport) setSidebarOpen(false);
+                }}
+              >
                 <Plus size={14} />
                 <span>New Language Workspace</span>
               </button>
-              <button className="sidebar-nav-pill" onClick={() => setLangModalOpen(true)}>
+              <button
+                className="sidebar-nav-pill"
+                onClick={() => {
+                  setLangModalOpen(true);
+                  if (isMobileViewport) setSidebarOpen(false);
+                }}
+              >
                 <Cpu size={14} />
                 <span>All Languages ({LANGUAGES.length})</span>
               </button>
               <button
                 className="sidebar-nav-pill theme-sidebar-pill"
-                onClick={() => setThemeModalOpen(true)}
+                onClick={() => {
+                  setThemeModalOpen(true);
+                  if (isMobileViewport) setSidebarOpen(false);
+                }}
                 title="Browse 10 Themes & Animated Cursors"
               >
                 <Palette size={14} />
@@ -991,14 +1047,20 @@ export function App() {
               </button>
               <button
                 className="sidebar-nav-pill"
-                onClick={() => setMode('browser')}
+                onClick={() => {
+                  setMode('browser');
+                  if (isMobileViewport) setSidebarOpen(false);
+                }}
               >
                 <Globe size={14} />
                 <span>Built-in HTML Browser</span>
               </button>
               <button
                 className={`sidebar-nav-pill ai-sidebar-pill ${aiOpen ? 'is-ai-active' : ''}`}
-                onClick={() => setAiOpen((v) => !v)}
+                onClick={() => {
+                  setAiOpen((v) => !v);
+                  if (isMobileViewport) setSidebarOpen(false);
+                }}
                 title="Open AI Copilot & Error Debugger (Ctrl+Shift+A)"
               >
                 <Bot size={14} />
@@ -1242,10 +1304,16 @@ export function App() {
             ref={workspaceRef}
             className={`workspace-split ${isDraggingSplit ? 'is-dragging' : ''}`}
           >
-            {/* Left: Monaco Code Editor Card */}
+            {/* Left / Top (Mobile): Monaco Code Editor Card */}
             <div
               className="workspace-editor-card"
-              style={{ width: showRightPane ? `${splitPercent}%` : '100%' }}
+              style={
+                showRightPane
+                  ? isMobileViewport
+                    ? { height: `${splitPercent}%` }
+                    : { width: `${splitPercent}%` }
+                  : { width: '100%', height: '100%' }
+              }
             >
               <Suspense fallback={<div className="editor-loading">Loading editor...</div>}>
                 <CodeEditorPane
@@ -1257,6 +1325,7 @@ export function App() {
                   fontSize={fontSize}
                   wordWrap={wordWrap}
                   predictionEnabled={predictionEnabled}
+                  isMobile={isMobileViewport}
                   errorLines={executionResult?.errorLines}
                   aiIssues={aiIssues}
                   jumpToLineRequest={jumpToLineRequest}
@@ -1331,13 +1400,13 @@ export function App() {
               </div>
             </div>
 
-            {/* Smooth Draggable Vertical Splitter */}
+            {/* Smooth Draggable Splitter (Vertical on desktop, Horizontal up/down on mobile) */}
             {showRightPane && (
               <div
                 className="workspace-resizer"
                 onPointerDown={startWorkspaceResize}
                 role="separator"
-                aria-orientation="vertical"
+                aria-orientation={isMobileViewport ? 'horizontal' : 'vertical'}
               />
             )}
 

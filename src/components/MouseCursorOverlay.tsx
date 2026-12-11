@@ -327,6 +327,8 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       number,
       {
         halo: HTMLDivElement;
+        lastX: number;
+        lastY: number;
         lastTrailAt: number;
         lastTrailX: number;
         lastTrailY: number;
@@ -410,8 +412,11 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     const onPointerMove = (e: PointerEvent) => {
       if (isTouchLike(e)) {
         const contact = touchContacts.get(e.pointerId);
-        if (contact) {
-          contact.halo.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+        if (contact && (e.clientX !== 0 || e.clientY !== 0)) {
+          contact.lastX = e.clientX;
+          contact.lastY = e.clientY;
+          contact.halo.style.setProperty('--hx', `${e.clientX}px`);
+          contact.halo.style.setProperty('--hy', `${e.clientY}px`);
           const now = performance.now();
           const moved = Math.hypot(
             e.clientX - contact.lastTrailX,
@@ -460,10 +465,13 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
 
           const halo = document.createElement('div');
           halo.className = `touch-contact-halo variant-${cursorVariant}`;
-          halo.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+          halo.style.setProperty('--hx', `${e.clientX}px`);
+          halo.style.setProperty('--hy', `${e.clientY}px`);
           layer.appendChild(halo);
           touchContacts.set(e.pointerId, {
             halo,
+            lastX: e.clientX,
+            lastY: e.clientY,
             lastTrailAt: performance.now(),
             lastTrailX: e.clientX,
             lastTrailY: e.clientY,
@@ -490,16 +498,29 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     const onPointerUpOrCancel = (e: PointerEvent) => {
       if (isTouchLike(e)) {
         const contact = touchContacts.get(e.pointerId);
+        const hasEventCoords = e.clientX !== 0 || e.clientY !== 0;
+        const releaseX = hasEventCoords ? e.clientX : contact?.lastX ?? -200;
+        const releaseY = hasEventCoords ? e.clientY : contact?.lastY ?? -200;
+
         if (contact) {
+          contact.halo.style.setProperty('--hx', `${releaseX}px`);
+          contact.halo.style.setProperty('--hy', `${releaseY}px`);
           contact.halo.classList.add('is-leaving');
           const el = contact.halo;
           setTimeout(() => el.remove(), 220);
           touchContacts.delete(e.pointerId);
         }
-        spawnTouchBurst(e.clientX, e.clientY, true);
+        if (releaseX > 0 || releaseY > 0) {
+          spawnTouchBurst(releaseX, releaseY, true);
+        }
         return;
       }
       isPressed = false;
+    };
+
+    const clearAllTouchContacts = () => {
+      touchContacts.forEach((c) => c.halo.remove());
+      touchContacts.clear();
     };
 
     const onPointerLeave = () => {
@@ -564,6 +585,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
     window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true, capture: true });
     window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true, capture: true });
+    window.addEventListener('blur', clearAllTouchContacts);
     document.addEventListener('mouseleave', onPointerLeave);
     rafId = requestAnimationFrame(tick);
 
@@ -573,9 +595,9 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       window.removeEventListener('pointerdown', onPointerDown, { capture: true });
       window.removeEventListener('pointerup', onPointerUpOrCancel, { capture: true });
       window.removeEventListener('pointercancel', onPointerUpOrCancel, { capture: true });
+      window.removeEventListener('blur', clearAllTouchContacts);
       document.removeEventListener('mouseleave', onPointerLeave);
-      touchContacts.forEach((c) => c.halo.remove());
-      touchContacts.clear();
+      clearAllTouchContacts();
     };
   }, [enabled, isFinePointer, cursorVariant]);
 

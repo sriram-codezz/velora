@@ -33,6 +33,7 @@ interface CodeEditorPaneProps {
   fontSize: number;
   wordWrap: boolean;
   predictionEnabled: boolean;
+  isMobile?: boolean;
   errorLines?: number[];
   aiIssues?: AiSpottedIssue[];
   jumpToLineRequest?: { line: number; token: number } | null;
@@ -43,6 +44,28 @@ interface CodeEditorPaneProps {
   onDiagnosticsCount?: (count: number) => void;
 }
 
+const MOBILE_QUICK_KEYS: Array<{
+  label: string;
+  title: string;
+  action: 'tab' | 'undo' | 'comment' | 'insert';
+  text?: string;
+  cursorOffset?: number;
+}> = [
+  { label: 'Tab', title: 'Insert 2 spaces', action: 'tab' },
+  { label: '{ }', title: 'Insert braces', action: 'insert', text: '{}', cursorOffset: 1 },
+  { label: '( )', title: 'Insert parentheses', action: 'insert', text: '()', cursorOffset: 1 },
+  { label: ';', title: 'Semicolon', action: 'insert', text: ';' },
+  { label: '" "', title: 'Double quotes', action: 'insert', text: '""', cursorOffset: 1 },
+  { label: "' '", title: 'Single quotes', action: 'insert', text: "''", cursorOffset: 1 },
+  { label: '< >', title: 'Angle brackets', action: 'insert', text: '<>', cursorOffset: 1 },
+  { label: '#', title: 'Preprocessor hash', action: 'insert', text: '#' },
+  { label: '&', title: 'Ampersand', action: 'insert', text: '&' },
+  { label: '=', title: 'Equals', action: 'insert', text: ' = ' },
+  { label: '[ ]', title: 'Square brackets', action: 'insert', text: '[]', cursorOffset: 1 },
+  { label: '//', title: 'Toggle line comment', action: 'comment' },
+  { label: 'Undo', title: 'Undo last edit', action: 'undo' },
+];
+
 export const CodeEditorPane: React.FC<CodeEditorPaneProps> = memo(({
   fileId,
   filename,
@@ -52,6 +75,7 @@ export const CodeEditorPane: React.FC<CodeEditorPaneProps> = memo(({
   fontSize,
   wordWrap,
   predictionEnabled,
+  isMobile = false,
   errorLines = [],
   aiIssues = [],
   jumpToLineRequest,
@@ -170,51 +194,118 @@ export const CodeEditorPane: React.FC<CodeEditorPaneProps> = memo(({
     });
   };
 
+  const handleMobileKey = (
+    keyDef: (typeof MOBILE_QUICK_KEYS)[number],
+    e: React.MouseEvent | React.PointerEvent
+  ) => {
+    e.preventDefault();
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+
+    if (keyDef.action === 'undo') {
+      editor.trigger('mobile-bar', 'undo', null);
+      return;
+    }
+    if (keyDef.action === 'comment') {
+      editor.getAction('editor.action.commentLine')?.run();
+      return;
+    }
+
+    const insertText = keyDef.action === 'tab' ? '  ' : keyDef.text || '';
+    const selection = editor.getSelection();
+    if (!selection) return;
+
+    editor.executeEdits('mobile-bar', [
+      {
+        range: selection,
+        text: insertText,
+        forceMoveMarkers: true,
+      },
+    ]);
+
+    if (keyDef.cursorOffset && keyDef.cursorOffset > 0) {
+      const pos = editor.getPosition();
+      if (pos) {
+        editor.setPosition({
+          lineNumber: pos.lineNumber,
+          column: Math.max(1, pos.column - (insertText.length - keyDef.cursorOffset)),
+        });
+      }
+    }
+  };
+
   return (
-    <div className="editor-mount-wrap">
-      <Editor
-        path={`inmemory://workspace/${fileId}/${filename}`}
-        value={value}
-        language={monacoLanguage}
-        theme={`cstudio-${themeId}`}
-        onMount={handleMount}
-        onChange={(val) => onChange(val ?? '')}
-        loading={<div className="editor-loading">Initializing smooth editor...</div>}
-        options={{
-          fontSize,
-          fontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-          fontLigatures: true,
-          lineHeight: 22,
-          minimap: { enabled: false },
-          smoothScrolling: true,
-          cursorSmoothCaretAnimation: 'on',
-          cursorBlinking: 'smooth',
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-          tabSize: 2,
-          wordWrap: wordWrap ? 'on' : 'off',
-          bracketPairColorization: { enabled: true },
-          autoClosingBrackets: 'always',
-          autoClosingQuotes: 'always',
-          autoClosingOvertype: 'always',
-          autoSurround: 'languageDefined',
-          formatOnPaste: true,
-          formatOnType: true,
-          quickSuggestions: {
-            other: true,
-            comments: false,
-            strings: true,
-          },
-          suggestOnTriggerCharacters: true,
-          inlineSuggest: { enabled: predictionEnabled },
-          acceptSuggestionOnEnter: 'on',
-          snippetSuggestions: 'top',
-          padding: { top: 14, bottom: 14 },
-          renderLineHighlight: 'all',
-          overviewRulerBorder: false,
-          hideCursorInOverviewRuler: true,
-        }}
-      />
+    <div className="editor-pane-container">
+      <div className="editor-mount-wrap">
+        <Editor
+          path={`inmemory://workspace/${fileId}/${filename}`}
+          value={value}
+          language={monacoLanguage}
+          theme={`cstudio-${themeId}`}
+          onMount={handleMount}
+          onChange={(val) => onChange(val ?? '')}
+          loading={<div className="editor-loading">Initializing smooth editor...</div>}
+          options={{
+            fontSize,
+            fontFamily: "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+            fontLigatures: true,
+            lineHeight: isMobile ? 20 : 22,
+            minimap: { enabled: false },
+            lineNumbersMinChars: isMobile ? 3 : 5,
+            lineDecorationsWidth: isMobile ? 4 : 10,
+            glyphMargin: !isMobile,
+            folding: !isMobile,
+            smoothScrolling: true,
+            cursorSmoothCaretAnimation: 'on',
+            cursorBlinking: 'smooth',
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            tabSize: 2,
+            wordWrap: wordWrap ? 'on' : 'off',
+            bracketPairColorization: { enabled: true },
+            autoClosingBrackets: 'always',
+            autoClosingQuotes: 'always',
+            autoClosingOvertype: 'always',
+            autoSurround: 'languageDefined',
+            formatOnPaste: true,
+            formatOnType: true,
+            quickSuggestions: {
+              other: true,
+              comments: false,
+              strings: true,
+            },
+            suggestOnTriggerCharacters: true,
+            inlineSuggest: { enabled: predictionEnabled },
+            acceptSuggestionOnEnter: 'on',
+            snippetSuggestions: 'top',
+            padding: { top: isMobile ? 8 : 14, bottom: isMobile ? 8 : 14 },
+            renderLineHighlight: 'all',
+            overviewRulerBorder: false,
+            hideCursorInOverviewRuler: true,
+            scrollbar: {
+              verticalScrollbarSize: isMobile ? 6 : 10,
+              horizontalScrollbarSize: isMobile ? 6 : 10,
+            },
+          }}
+        />
+      </div>
+
+      {isMobile && (
+        <div className="mobile-code-keys" role="toolbar" aria-label="Quick code symbols">
+          {MOBILE_QUICK_KEYS.map((k) => (
+            <button
+              key={k.label}
+              type="button"
+              className="mobile-key-btn"
+              title={k.title}
+              onPointerDown={(e) => handleMobileKey(k, e)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 });

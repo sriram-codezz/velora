@@ -92,13 +92,18 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const handleTerminalKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleSendLine = () => {
+    if (!isRunning) return;
+    const line = `${pendingInput}\n`;
+    setPendingInput('');
+    onSendInteractiveInput(line);
+  };
+
+  const handleTerminalKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (!isRunning) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      const line = `${pendingInput}\n`;
-      setPendingInput('');
-      onSendInteractiveInput(line);
+      handleSendLine();
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
       e.preventDefault();
       onStop();
@@ -272,49 +277,77 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
 
       {ioMode === 'interactive' ? (
         /* Programiz-Style Single Unified Interactive Output Terminal */
-        <div
-          ref={terminalScrollRef}
-          className="programiz-terminal"
-          onClick={() => {
-            if (isRunning) hiddenInputRef.current?.focus();
-          }}
-        >
-          {segments.length === 0 && !isRunning ? (
-            <div className="io-empty-state">
-              <p>
-                Click <strong>Run</strong> or press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run your code.
-              </p>
-              <span>
-                Type input directly inside this Output terminal whenever your program asks for it.
-              </span>
-            </div>
-          ) : (
-            <div className="programiz-stream">
-              {segments.map((seg) => (
-                <span key={seg.id} className={`term-seg term-${seg.kind}`}>
-                  {seg.text}
+        <div className="programiz-terminal-wrap">
+          <div
+            ref={terminalScrollRef}
+            className="programiz-terminal"
+            onClick={() => {
+              if (isRunning) hiddenInputRef.current?.focus();
+            }}
+          >
+            {segments.length === 0 && !isRunning ? (
+              <div className="io-empty-state">
+                <p>
+                  Click <strong>Run</strong> or press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run your code.
+                </p>
+                <span>
+                  Type input directly inside this Output terminal whenever your program asks for it.
                 </span>
-              ))}
+              </div>
+            ) : (
+              <div className="programiz-stream">
+                {segments.map((seg) => (
+                  <span key={seg.id} className={`term-seg term-${seg.kind}`}>
+                    {seg.text}
+                  </span>
+                ))}
 
-              {isRunning && (
-                <span className="term-inline-input">
-                  <span className="term-seg term-input">{pendingInput}</span>
-                  <span className="term-cursor" aria-hidden="true" />
-                  <textarea
-                    ref={hiddenInputRef}
-                    className="term-hidden-textarea"
-                    value={pendingInput}
-                    onChange={handleTerminalChange}
-                    onKeyDown={handleTerminalKeyDown}
-                    aria-label="Interactive terminal input"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoComplete="off"
-                    autoCorrect="off"
-                  />
-                </span>
-              )}
-            </div>
+                {isRunning && (
+                  <span className="term-inline-input">
+                    <span className="term-seg term-input">{pendingInput}</span>
+                    <span className="term-cursor" aria-hidden="true" />
+                    <textarea
+                      ref={hiddenInputRef}
+                      className="term-hidden-textarea"
+                      value={pendingInput}
+                      onChange={handleTerminalChange}
+                      onKeyDown={handleTerminalKeyDown}
+                      aria-label="Interactive terminal input"
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      autoComplete="off"
+                      autoCorrect="off"
+                    />
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {isRunning && (
+            <form
+              className="mobile-term-inputbar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendLine();
+              }}
+            >
+              <input
+                type="text"
+                value={pendingInput}
+                onChange={(e) => setPendingInput(e.target.value)}
+                onKeyDown={handleTerminalKeyDown}
+                placeholder="Type input (for scanf / input) & tap Send"
+                aria-label="Mobile interactive terminal input"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+              />
+              <button type="submit" className="mobile-term-send-btn">
+                Send ↵
+              </button>
+            </form>
           )}
         </div>
       ) : (

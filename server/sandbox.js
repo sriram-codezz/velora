@@ -2,20 +2,23 @@ import { createHash } from 'node:crypto';
 import * as esbuild from 'esbuild';
 
 const DEFAULT_BASE_SANDBOX = 'velora-toolchain-v1';
+const HOT_POOL_SANDBOX = 'velora-hot-pool-v2';
 const MAX_OUTPUT_BYTES = 256 * 1024;
-const WARM_SANDBOX_IDLE_MS = 300_000; // 5 min warm lifetime on Fluid Compute
+const SANDBOX_TTL_MS = 300_000; // 5 min idle timeout, extended dynamically on reuse
 
 const SANDBOX_SPECS = {
   c: {
     fileName: 'main.c',
-    compileCmd: (fileName, outBin) => ['gcc', '-O0', '-Wall', fileName, '-lm', '-o', outBin],
+    compileCmd: (fileName, outBin) =>
+      `gcc -pipe -O0 -Wall ${shellQuote(fileName)} -lm -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     requiresToolchainSnapshot: true,
     compiled: true,
   },
   cpp: {
     fileName: 'main.cpp',
-    compileCmd: (fileName, outBin) => ['g++', '-std=c++17', '-O0', '-Wall', fileName, '-o', outBin],
+    compileCmd: (fileName, outBin) =>
+      `g++ -pipe -std=c++17 -O0 -Wall ${shellQuote(fileName)} -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     requiresToolchainSnapshot: true,
     compiled: true,
@@ -35,11 +38,19 @@ const SANDBOX_SPECS = {
   },
   java: {
     fileName: (code, extractJavaClassName) => `${extractJavaClassName(code)}.java`,
-    compileCmd: (fileName) => ['javac', fileName],
-    runCmd: (_fileName, code, extractJavaClassName) => ['java', extractJavaClassName(code)],
+    compileCmd: (fileName, outDir) =>
+      `mkdir -p ${shellQuote(outDir)} && javac -Xlint:none -d ${shellQuote(outDir)} ${shellQuote(fileName)}`,
+    runCmd: (_fileName, code, extractJavaClassName, outDir) => [
+      'java',
+      '-cp',
+      outDir,
+      extractJavaClassName(code),
+    ],
     compileTimeoutMs: 20_000,
     runTimeoutMs: 12_000,
     requiresToolchainSnapshot: true,
+    compiled: true,
+    binExt: '.d',
   },
   sql: {
     fileName: 'query.sql',
@@ -51,15 +62,17 @@ const SANDBOX_SPECS = {
   },
   go: {
     fileName: 'main.go',
-    compileCmd: (fileName, outBin) => ['go', 'build', '-o', outBin, fileName],
+    compileCmd: (fileName, outBin) =>
+      `GOCACHE=/tmp/velora-go-cache go build -o ${shellQuote(outBin)} ${shellQuote(fileName)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
-    compileTimeoutMs: 20_000,
+    compileTimeoutMs: 25_000,
     requiresToolchainSnapshot: true,
     compiled: true,
   },
   rust: {
     fileName: 'main.rs',
-    compileCmd: (fileName, outBin) => ['rustc', fileName, '-o', outBin],
+    compileCmd: (fileName, outBin) =>
+      `rustc -C opt-level=0 ${shellQuote(fileName)} -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     compileTimeoutMs: 25_000,
     requiresToolchainSnapshot: true,
@@ -77,7 +90,8 @@ const SANDBOX_SPECS = {
   },
   csharp: {
     fileName: 'Program.cs',
-    compileCmd: (fileName, outBin) => ['mcs', `-out:${outBin}`, fileName],
+    compileCmd: (fileName, outBin) =>
+      `mcs -out:${shellQuote(outBin)} ${shellQuote(fileName)}`,
     runCmd: (_fileName, _code, _extract, outBin) => ['mono', outBin],
     compileTimeoutMs: 15_000,
     requiresToolchainSnapshot: true,
@@ -86,7 +100,8 @@ const SANDBOX_SPECS = {
   },
   kotlin: {
     fileName: 'Main.kt',
-    compileCmd: (fileName, outBin) => ['kotlinc', fileName, '-include-runtime', '-d', outBin],
+    compileCmd: (fileName, outBin) =>
+      `kotlinc ${shellQuote(fileName)} -include-runtime -d ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => ['java', '-jar', outBin],
     compileTimeoutMs: 30_000,
     runTimeoutMs: 15_000,
@@ -96,7 +111,8 @@ const SANDBOX_SPECS = {
   },
   swift: {
     fileName: 'main.swift',
-    compileCmd: (fileName, outBin) => ['swiftc', fileName, '-o', outBin],
+    compileCmd: (fileName, outBin) =>
+      `swiftc -Onone ${shellQuote(fileName)} -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     compileTimeoutMs: 30_000,
     requiresToolchainSnapshot: true,
@@ -125,7 +141,8 @@ const SANDBOX_SPECS = {
   },
   haskell: {
     fileName: 'Main.hs',
-    compileCmd: (fileName, outBin) => ['ghc', '-O0', '-o', outBin, fileName],
+    compileCmd: (fileName, outBin) =>
+      `ghc -O0 -outputdir /tmp/velora-ghc-cache -o ${shellQuote(outBin)} ${shellQuote(fileName)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     compileTimeoutMs: 30_000,
     requiresToolchainSnapshot: true,
@@ -133,13 +150,20 @@ const SANDBOX_SPECS = {
   },
   scala: {
     fileName: 'Main.scala',
-    compileCmd: (fileName) => ['scalac', fileName],
-    runCmd: () => ['scala', 'Main'],
+    compileCmd: (fileName, outDir) =>
+      `mkdir -p ${shellQuote(outDir)} && scalac -d ${shellQuote(outDir)} ${shellQuote(fileName)}`,
+    runCmd: (_fileName, _code, _extract, outDir) => ['scala', '-cp', outDir, 'Main'],
     compileTimeoutMs: 30_000,
     runTimeoutMs: 15_000,
     requiresToolchainSnapshot: true,
+    compiled: true,
+    binExt: '.d',
   },
 };
+
+function shellQuote(arg) {
+  return `'${String(arg).replace(/'/g, `'\\''`)}'`;
+}
 
 export const SANDBOX_PTY_BRIDGE_PY = `import json, os, pty, select, signal, subprocess, sys, termios, time
 
@@ -210,7 +234,7 @@ while True:
             pass
 
     drain_inputs()
-    r, _, _ = select.select([master], [], [], 0.015)
+    r, _, _ = select.select([master], [], [], 0.005)
     if master in r:
         try:
             data = os.read(master, 4096)
@@ -223,7 +247,7 @@ while True:
 
     if proc.poll() is not None:
         while True:
-            r2, _, _ = select.select([master], [], [], 0.02)
+            r2, _, _ = select.select([master], [], [], 0.01)
             if master not in r2:
                 break
             try:
@@ -247,15 +271,15 @@ export const SANDBOX_PTY_TAIL_PY = `import os, sys, time
 run_dir = sys.argv[1]
 out_path = os.path.join(run_dir, "out.log")
 exit_path = os.path.join(run_dir, "exit.json")
-stop_path = os.path.join(run_dir, "stop.flag")
 
-for _ in range(100):
+for _ in range(150):
     if os.path.exists(out_path) or os.path.exists(exit_path):
         break
-    time.sleep(0.015)
+    time.sleep(0.005)
 
 pos = 0
 start_t = time.monotonic()
+last_io = start_t
 while True:
     if os.path.exists(out_path):
         with open(out_path, "rb") as f:
@@ -263,6 +287,7 @@ while True:
             chunk = f.read(8192)
             if chunk:
                 pos += len(chunk)
+                last_io = time.monotonic()
                 sys.stdout.buffer.write(chunk)
                 sys.stdout.buffer.flush()
                 continue
@@ -280,11 +305,12 @@ while True:
         sys.stdout.buffer.write(("\\n__VELORA_EXIT__:" + meta + "\\n").encode("utf-8"))
         sys.stdout.buffer.flush()
         break
-    if time.monotonic() - start_t > 65.0:
+    now = time.monotonic()
+    if now - start_t > 65.0:
         sys.stdout.buffer.write(b'\\n__VELORA_EXIT__:{"exitCode":124,"timedOut":true,"stopped":false}\\n')
         sys.stdout.buffer.flush()
         break
-    time.sleep(0.02)
+    time.sleep(0.005 if now - last_io < 1.5 else 0.015)
 `;
 
 export function isSandboxEnabled() {
@@ -313,77 +339,179 @@ function truncateText(str) {
   return `${str.slice(0, MAX_OUTPUT_BYTES)}\n\n[Output truncated at 256 KB]`;
 }
 
-// Module-level warm sandbox cache for Fluid Compute instance reuse (slashes latency from ~3s to ~150ms!)
+// Module-level caches reused across requests on warm Fluid Compute instances
 let warmSandbox = null;
-let warmSandboxLastUsed = 0;
+let warmSandboxExpiresAt = 0;
 let warmSandboxPromise = null;
 const bootstrappedSandboxes = new Set();
+const compiledBinsCache = new Map(); // sandboxName -> Set<string>
+
+function markBinCompiled(sandboxName, binPath) {
+  let set = compiledBinsCache.get(sandboxName);
+  if (!set) {
+    set = new Set();
+    compiledBinsCache.set(sandboxName, set);
+  }
+  set.add(binPath);
+}
+
+function unmarkBinCompiled(sandboxName, binPath) {
+  compiledBinsCache.get(sandboxName)?.delete(binPath);
+}
+
+function isBinKnownCompiled(sandboxName, binPath) {
+  return Boolean(compiledBinsCache.get(sandboxName)?.has(binPath));
+}
+
+function invalidateSandboxCache(sandboxName) {
+  if (!sandboxName || warmSandbox?.name === sandboxName) {
+    warmSandbox = null;
+    warmSandboxExpiresAt = 0;
+  }
+  if (sandboxName) {
+    bootstrappedSandboxes.delete(sandboxName);
+    compiledBinsCache.delete(sandboxName);
+  }
+}
 
 async function getSdk() {
   return await import('./vercel-sandbox-sdk.mjs');
 }
 
-export async function acquireWarmSandbox(requireToolchain = true) {
+function computeSandboxExpiry(sbx) {
+  if (sbx?.expiresAt instanceof Date) return sbx.expiresAt.getTime();
+  if (typeof sbx?.expiresAt === 'number') return sbx.expiresAt;
+  return Date.now() + SANDBOX_TTL_MS;
+}
+
+async function maybeExtendSandbox(sbx) {
+  const expiresAt = computeSandboxExpiry(sbx);
+  const remaining = expiresAt - Date.now();
+  if (remaining < 160_000) {
+    await sbx.extendTimeout(SANDBOX_TTL_MS).catch(() => {});
+    warmSandboxExpiresAt = Date.now() + SANDBOX_TTL_MS;
+  } else {
+    warmSandboxExpiresAt = expiresAt;
+  }
+}
+
+export async function acquireWarmSandbox(requireToolchain = true, forceFresh = false) {
   const { Sandbox } = await getSdk();
   const now = Date.now();
 
-  if (warmSandbox && now - warmSandboxLastUsed < WARM_SANDBOX_IDLE_MS - 30_000) {
+  if (!forceFresh && warmSandbox && now < warmSandboxExpiresAt - 20_000) {
     try {
-      warmSandboxLastUsed = now;
-      if (now - warmSandboxLastUsed > 90_000) {
-        await warmSandbox.extendTimeout(180_000).catch(() => {});
-      }
+      await maybeExtendSandbox(warmSandbox);
       return warmSandbox;
     } catch {
-      warmSandbox = null;
+      invalidateSandboxCache(warmSandbox?.name);
     }
   }
 
-  if (warmSandboxPromise) {
+  if (warmSandboxPromise && !forceFresh) {
     return await warmSandboxPromise;
   }
 
-  warmSandboxPromise = (async () => {
+  const acquireTask = (async () => {
     const baseSandboxName = (process.env.VERCEL_SANDBOX_BASE || DEFAULT_BASE_SANDBOX).trim();
+    const poolName = (process.env.VERCEL_SANDBOX_HOT_NAME || HOT_POOL_SANDBOX).trim();
+
+    // 1. Try reusing the shared named hot pool sandbox across all serverless workers
+    if (!forceFresh) {
+      try {
+        const existing = await Sandbox.get({ name: poolName, resume: true });
+        if (existing && (existing.status === 'running' || existing.status === 'pending')) {
+          warmSandbox = existing;
+          await maybeExtendSandbox(existing);
+          return existing;
+        }
+      } catch {
+        // Pool sandbox doesn't exist yet or failed; fork a fresh one below
+      }
+    }
+
     const commonOpts = {
-      persistent: false,
+      persistent: true,
       networkPolicy: 'deny-all',
       resources: { vcpus: 2 },
-      timeout: WARM_SANDBOX_IDLE_MS,
+      timeout: SANDBOX_TTL_MS,
     };
 
     let sbx;
     try {
       sbx = await Sandbox.fork({
         sourceSandbox: baseSandboxName,
+        name: forceFresh ? undefined : poolName,
         ...commonOpts,
       });
     } catch (err) {
-      if (!requireToolchain) {
-        sbx = await Sandbox.create(commonOpts);
-      } else {
-        throw err;
+      // Handle race condition if another concurrent worker just forked the named pool
+      if (!forceFresh) {
+        try {
+          const raced = await Sandbox.get({ name: poolName, resume: true });
+          if (raced && raced.status === 'running') {
+            warmSandbox = raced;
+            await maybeExtendSandbox(raced);
+            return raced;
+          }
+        } catch {
+          // Fall through to anonymous fork
+        }
+      }
+
+      try {
+        sbx = await Sandbox.fork({
+          sourceSandbox: baseSandboxName,
+          persistent: false,
+          networkPolicy: 'deny-all',
+          resources: { vcpus: 2 },
+          timeout: SANDBOX_TTL_MS,
+        });
+      } catch (forkErr) {
+        if (!requireToolchain) {
+          sbx = await Sandbox.create({
+            persistent: false,
+            networkPolicy: 'deny-all',
+            resources: { vcpus: 2 },
+            timeout: SANDBOX_TTL_MS,
+          });
+        } else {
+          throw forkErr;
+        }
       }
     }
+
     warmSandbox = sbx;
-    warmSandboxLastUsed = Date.now();
+    warmSandboxExpiresAt = computeSandboxExpiry(sbx);
     return sbx;
   })();
 
+  if (!forceFresh) {
+    warmSandboxPromise = acquireTask;
+  }
+
   try {
-    return await warmSandboxPromise;
+    return await acquireTask;
   } finally {
-    warmSandboxPromise = null;
+    if (warmSandboxPromise === acquireTask) {
+      warmSandboxPromise = null;
+    }
   }
 }
 
+export async function warmUpSandbox() {
+  const sbx = await acquireWarmSandbox(true, false);
+  await ensureSandboxBootstrapped(sbx);
+  return sbx.name;
+}
+
 export async function getSandboxByName(name) {
-  if (warmSandbox && warmSandbox.name === name) {
-    warmSandboxLastUsed = Date.now();
+  if (warmSandbox && warmSandbox.name === name && Date.now() < warmSandboxExpiresAt - 10_000) {
+    await maybeExtendSandbox(warmSandbox);
     return warmSandbox;
   }
   const { Sandbox } = await getSdk();
-  return await Sandbox.get({ name });
+  return await Sandbox.get({ name, resume: true });
 }
 
 async function ensureSandboxBootstrapped(sandbox) {
@@ -394,21 +522,61 @@ async function ensureSandboxBootstrapped(sandbox) {
   ]);
   await sandbox.runCommand({
     cmd: 'mkdir',
-    args: ['-p', '/tmp/velora-bin-cache'],
+    args: ['-p', '/tmp/velora-bin-cache', '/tmp/velora-go-cache', '/tmp/velora-ghc-cache'],
     timeoutMs: 5000,
   });
   bootstrappedSandboxes.add(sandbox.name);
 }
 
-async function prepareInSandbox(sandbox, { language, code, extractJavaClassName, parseErrorLines }) {
-  const lang = String(language).toLowerCase();
-  const spec = SANDBOX_SPECS[lang];
-  if (!spec) {
-    return { unsupported: true };
+async function withHealthySandbox(requireToolchain, fn) {
+  let sandbox = await acquireWarmSandbox(requireToolchain, false);
+  try {
+    await ensureSandboxBootstrapped(sandbox);
+    return await fn(sandbox);
+  } catch (err) {
+    // Self-heal once if the cached/pool sandbox expired, stopped, or errored mid-flight
+    invalidateSandboxCache(sandbox?.name);
+    sandbox = await acquireWarmSandbox(requireToolchain, true);
+    await ensureSandboxBootstrapped(sandbox);
+    return await fn(sandbox);
+  }
+}
+
+function parseCompilerAndRuntimeOutput(rawStdout, rawStderr, rawExitCode) {
+  let stdout = rawStdout || '';
+  let stderr = rawStderr || '';
+  let compileWarnings = '';
+
+  const warnStart = stderr.indexOf('__VELORA_WARN_B__\n');
+  const warnEnd = stderr.indexOf('\n__VELORA_WARN_E__\n');
+  if (warnStart !== -1 && warnEnd !== -1 && warnEnd > warnStart) {
+    compileWarnings = stderr.slice(warnStart + '__VELORA_WARN_B__\n'.length, warnEnd).trim();
+    stderr =
+      stderr.slice(0, warnStart) +
+      stderr.slice(warnEnd + '\n__VELORA_WARN_E__\n'.length);
   }
 
-  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const runDir = `/tmp/vrun_${runId}`;
+  if (rawExitCode === 101 && stderr.startsWith('__VELORA_COMP_ERR__\n')) {
+    return {
+      isCompileError: true,
+      compileStderr: stderr.slice('__VELORA_COMP_ERR__\n'.length),
+      stdout: '',
+      compileWarnings: '',
+    };
+  }
+
+  return {
+    isCompileError: false,
+    stdout,
+    stderr,
+    compileWarnings,
+  };
+}
+
+async function resolveSpecPayload({ language, code, extractJavaClassName }) {
+  const lang = String(language).toLowerCase();
+  const spec = SANDBOX_SPECS[lang];
+  if (!spec) return { unsupported: true };
 
   let sourceText = code;
   if (spec.transpileTs) {
@@ -430,104 +598,7 @@ async function prepareInSandbox(sandbox, { language, code, extractJavaClassName,
     ? `/tmp/velora-bin-cache/${lang}_${codeHash}${spec.binExt || ''}`
     : null;
 
-  let compileTimeMs = 0;
-  let compileWarnings = '';
-
-  if (spec.compiled && cachedBinPath) {
-    // Check if binary already exists in /tmp/velora-bin-cache to skip recompilation!
-    const chk = await sandbox.runCommand({
-      cmd: 'test',
-      args: ['-f', cachedBinPath],
-      timeoutMs: 4000,
-    });
-
-    if (chk.exitCode !== 0) {
-      await sandbox.writeFiles([
-        { path: `${runDir}/${fileName}`, content: Buffer.from(sourceText, 'utf8') },
-      ]);
-      const compileCmd = spec.compileCmd(fileName, cachedBinPath);
-      const cStart = Date.now();
-      const compileRes = await sandbox.runCommand({
-        cmd: compileCmd[0],
-        args: compileCmd.slice(1),
-        cwd: runDir,
-        timeoutMs: spec.compileTimeoutMs ?? 20_000,
-      });
-      compileTimeMs = Date.now() - cStart;
-      const [cStdout, cStderr] = await Promise.all([
-        compileRes.stdout().catch(() => ''),
-        compileRes.stderr().catch(() => ''),
-      ]);
-      const combinedCompileErr = [cStderr, cStdout].filter(Boolean).join('\n');
-      if (compileRes.exitCode !== 0) {
-        await sandbox.runCommand({ cmd: 'rm', args: ['-rf', runDir], timeoutMs: 4000 }).catch(() => {});
-        return {
-          compileError: {
-            stdout: '',
-            stderr: truncateText(combinedCompileErr),
-            exitCode: compileRes.exitCode ?? 1,
-            durationMs: compileTimeMs,
-            compileTimeMs,
-            compileError: true,
-            errorLines: parseErrorLines(combinedCompileErr, fileName),
-          },
-        };
-      }
-      compileWarnings = combinedCompileErr;
-    } else {
-      await sandbox.runCommand({ cmd: 'mkdir', args: ['-p', runDir], timeoutMs: 4000 });
-    }
-  } else {
-    await sandbox.writeFiles([
-      { path: `${runDir}/${fileName}`, content: Buffer.from(sourceText, 'utf8') },
-    ]);
-    if (spec.compileCmd) {
-      // Java / Scala class compilation inside runDir
-      const compileCmd =
-        typeof spec.compileCmd === 'function'
-          ? spec.compileCmd(fileName, cachedBinPath)
-          : spec.compileCmd;
-      const cStart = Date.now();
-      const compileRes = await sandbox.runCommand({
-        cmd: compileCmd[0],
-        args: compileCmd.slice(1),
-        cwd: runDir,
-        timeoutMs: spec.compileTimeoutMs ?? 20_000,
-      });
-      compileTimeMs = Date.now() - cStart;
-      const [cStdout, cStderr] = await Promise.all([
-        compileRes.stdout().catch(() => ''),
-        compileRes.stderr().catch(() => ''),
-      ]);
-      const combinedCompileErr = [cStderr, cStdout].filter(Boolean).join('\n');
-      if (compileRes.exitCode !== 0) {
-        await sandbox.runCommand({ cmd: 'rm', args: ['-rf', runDir], timeoutMs: 4000 }).catch(() => {});
-        return {
-          compileError: {
-            stdout: '',
-            stderr: truncateText(combinedCompileErr),
-            exitCode: compileRes.exitCode ?? 1,
-            durationMs: compileTimeMs,
-            compileTimeMs,
-            compileError: true,
-            errorLines: parseErrorLines(combinedCompileErr, fileName),
-          },
-        };
-      }
-      compileWarnings = combinedCompileErr;
-    }
-  }
-
-  const runCmd = spec.runCmd(fileName, code, extractJavaClassName, cachedBinPath);
-  return {
-    runId,
-    runDir,
-    fileName,
-    runCmd,
-    runTimeoutMs: spec.runTimeoutMs ?? 10_000,
-    compileTimeMs,
-    compileWarnings,
-  };
+  return { lang, spec, sourceText, fileName, cachedBinPath };
 }
 
 export async function startSandboxInteractiveSession({
@@ -536,9 +607,8 @@ export async function startSandboxInteractiveSession({
   extractJavaClassName,
   parseErrorLines,
 }) {
-  const lang = String(language).toLowerCase();
-  const spec = SANDBOX_SPECS[lang];
-  if (!spec) {
+  const resolved = await resolveSpecPayload({ language, code, extractJavaClassName });
+  if (resolved.unsupported) {
     return {
       immediate: {
         stdout: '',
@@ -549,51 +619,109 @@ export async function startSandboxInteractiveSession({
     };
   }
 
-  let sandbox = await acquireWarmSandbox(Boolean(spec.requiresToolchainSnapshot));
-  try {
-    await ensureSandboxBootstrapped(sandbox);
-  } catch {
-    // Warm sandbox expired; recreate cleanly
-    warmSandbox = null;
-    bootstrappedSandboxes.delete(sandbox.name);
-    sandbox = await acquireWarmSandbox(Boolean(spec.requiresToolchainSnapshot));
-    await ensureSandboxBootstrapped(sandbox);
-  }
+  const { lang, spec, sourceText, fileName, cachedBinPath } = resolved;
 
-  const prep = await prepareInSandbox(sandbox, {
-    language: lang,
-    code,
-    extractJavaClassName,
-    parseErrorLines,
-  });
+  return await withHealthySandbox(Boolean(spec.requiresToolchainSnapshot), async (sandbox) => {
+    const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const runDir = `/tmp/vrun_${runId}`;
+    const runCmd = spec.runCmd(fileName, code, extractJavaClassName, cachedBinPath);
 
-  if (prep.compileError) {
-    return { immediate: prep.compileError };
-  }
-  if (prep.unsupported) {
+    let compileTimeMs = 0;
+    let compileWarnings = '';
+    const cacheKnown = Boolean(spec.compiled && cachedBinPath && isBinKnownCompiled(sandbox.name, cachedBinPath));
+
+    if (!cacheKnown) {
+      await sandbox.writeFiles([
+        { path: `${runDir}/${fileName}`, content: Buffer.from(sourceText, 'utf8') },
+      ]);
+    }
+
+    if (spec.compiled && cachedBinPath) {
+      const compileExpr = spec.compileCmd(fileName, cachedBinPath);
+      const script = [
+        `mkdir -p /tmp/velora-bin-cache ${shellQuote(runDir)}`,
+        `cd ${shellQuote(runDir)}`,
+        `if [ ! -e ${shellQuote(cachedBinPath)} ]; then`,
+        `  if [ ! -f ${shellQuote(fileName)} ]; then echo "__VELORA_CACHE_MISS__" >&2; exit 99; fi`,
+        `  if ! (${compileExpr}) >_cerr.txt 2>&1; then`,
+        `    echo "__VELORA_COMP_ERR__" >&2`,
+        `    cat _cerr.txt >&2`,
+        `    rm -rf ${shellQuote(cachedBinPath)} ${shellQuote(runDir)}`,
+        `    exit 101`,
+        `  fi`,
+        `  if [ -s _cerr.txt ]; then`,
+        `    echo "__VELORA_WARN_B__" >&2`,
+        `    cat _cerr.txt >&2`,
+        `    echo "" >&2`,
+        `    echo "__VELORA_WARN_E__" >&2`,
+        `  fi`,
+        `fi`,
+      ].join('\n');
+
+      const cStart = Date.now();
+      let prepRes = await sandbox.runCommand({
+        cmd: 'bash',
+        args: ['-c', script],
+        timeoutMs: spec.compileTimeoutMs ?? 20_000,
+      });
+      compileTimeMs = Date.now() - cStart;
+      let [cStdout, cStderr] = await Promise.all([
+        prepRes.stdout().catch(() => ''),
+        prepRes.stderr().catch(() => ''),
+      ]);
+
+      // Self-heal if in-memory binary cache missed on disk
+      if (prepRes.exitCode === 99 || cStderr.includes('__VELORA_CACHE_MISS__')) {
+        unmarkBinCompiled(sandbox.name, cachedBinPath);
+        await sandbox.writeFiles([
+          { path: `${runDir}/${fileName}`, content: Buffer.from(sourceText, 'utf8') },
+        ]);
+        const retryStart = Date.now();
+        prepRes = await sandbox.runCommand({
+          cmd: 'bash',
+          args: ['-c', script],
+          timeoutMs: spec.compileTimeoutMs ?? 20_000,
+        });
+        compileTimeMs = Date.now() - retryStart;
+        [cStdout, cStderr] = await Promise.all([
+          prepRes.stdout().catch(() => ''),
+          prepRes.stderr().catch(() => ''),
+        ]);
+      }
+
+      const parsed = parseCompilerAndRuntimeOutput(cStdout, cStderr, prepRes.exitCode);
+      if (parsed.isCompileError) {
+        return {
+          immediate: {
+            stdout: '',
+            stderr: truncateText(parsed.compileStderr),
+            exitCode: 1,
+            durationMs: compileTimeMs,
+            compileTimeMs,
+            compileError: true,
+            errorLines: parseErrorLines(parsed.compileStderr, fileName),
+          },
+        };
+      }
+      compileWarnings = parsed.compileWarnings;
+      markBinCompiled(sandbox.name, cachedBinPath);
+    }
+
+    await sandbox.runCommand({
+      cmd: 'python3',
+      args: ['-u', '/tmp/_velora_pty_bridge.py', runDir, ...runCmd],
+      detached: true,
+    });
+
     return {
-      immediate: {
-        stdout: '',
-        stderr: `Execution for "${language}" uses the Built-in Browser.`,
-        exitCode: 0,
-        durationMs: 0,
-      },
+      sessionId: `${sandbox.name}__${runId}`,
+      sandbox,
+      runDir,
+      sourceName: fileName,
+      compileWarnings,
+      compileTimeMs,
     };
-  }
-
-  await sandbox.runCommand({
-    cmd: 'python3',
-    args: ['-u', '/tmp/_velora_pty_bridge.py', prep.runDir, ...prep.runCmd],
-    detached: true,
   });
-
-  return {
-    sessionId: `${sandbox.name}__${prep.runId}`,
-    sandbox,
-    runDir: prep.runDir,
-    sourceName: prep.fileName,
-    compileWarnings: prep.compileWarnings,
-  };
 }
 
 export async function executeInVercelSandbox({
@@ -603,9 +731,8 @@ export async function executeInVercelSandbox({
   extractJavaClassName,
   parseErrorLines,
 }) {
-  const lang = String(language).toLowerCase();
-  const spec = SANDBOX_SPECS[lang];
-  if (!spec) {
+  const resolved = await resolveSpecPayload({ language, code, extractJavaClassName });
+  if (resolved.unsupported) {
     return {
       stdout: '',
       stderr: `Execution for "${language}" uses the Built-in Browser or is not supported in Sandbox.`,
@@ -614,66 +741,128 @@ export async function executeInVercelSandbox({
     };
   }
 
-  let sandbox = await acquireWarmSandbox(Boolean(spec.requiresToolchainSnapshot));
-  try {
-    await ensureSandboxBootstrapped(sandbox);
-  } catch {
-    warmSandbox = null;
-    bootstrappedSandboxes.delete(sandbox.name);
-    sandbox = await acquireWarmSandbox(Boolean(spec.requiresToolchainSnapshot));
-    await ensureSandboxBootstrapped(sandbox);
-  }
+  const { lang, spec, sourceText, fileName, cachedBinPath } = resolved;
 
-  const startedAt = Date.now();
-  const prep = await prepareInSandbox(sandbox, {
-    language: lang,
-    code,
-    extractJavaClassName,
-    parseErrorLines,
-  });
+  return await withHealthySandbox(Boolean(spec.requiresToolchainSnapshot), async (sandbox) => {
+    const startedAt = Date.now();
+    const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const runDir = `/tmp/vrun_${runId}`;
+    const runCmd = spec.runCmd(fileName, code, extractJavaClassName, cachedBinPath);
+    const runSec = Math.max(2, Math.ceil((spec.runTimeoutMs ?? 10_000) / 1000));
+    const stdinB64 = stdin ? Buffer.from(stdin, 'utf8').toString('base64') : '';
+    const cacheKnown = Boolean(spec.compiled && cachedBinPath && isBinKnownCompiled(sandbox.name, cachedBinPath));
 
-  if (prep.compileError) {
-    return prep.compileError;
-  }
-  if (prep.unsupported) {
-    return {
-      stdout: '',
-      stderr: `Execution for "${language}" uses the Built-in Browser.`,
-      exitCode: 0,
-      durationMs: 0,
+    const runExecLine = stdin
+      ? stdinB64.length <= 16384
+        ? `printf '%s' ${shellQuote(stdinB64)} | base64 -d | timeout -s KILL ${runSec}s ${runCmd.map(shellQuote).join(' ')}`
+        : `timeout -s KILL ${runSec}s ${runCmd.map(shellQuote).join(' ')} < _stdin.txt`
+      : `timeout -s KILL ${runSec}s ${runCmd.map(shellQuote).join(' ')} </dev/null`;
+
+    const buildSingleBashScript = () => {
+      const lines = [
+        `mkdir -p /tmp/velora-bin-cache ${shellQuote(runDir)}`,
+        `cd ${shellQuote(runDir)}`,
+      ];
+      if (spec.compiled && cachedBinPath) {
+        const compileExpr = spec.compileCmd(fileName, cachedBinPath);
+        lines.push(
+          `if [ ! -e ${shellQuote(cachedBinPath)} ]; then`,
+          `  if [ ! -f ${shellQuote(fileName)} ]; then echo "__VELORA_CACHE_MISS__" >&2; exit 99; fi`,
+          `  if ! (${compileExpr}) >_cerr.txt 2>&1; then`,
+          `    echo "__VELORA_COMP_ERR__" >&2`,
+          `    cat _cerr.txt >&2`,
+          `    rm -rf ${shellQuote(cachedBinPath)} ${shellQuote(runDir)}`,
+          `    exit 101`,
+          `  fi`,
+          `  if [ -s _cerr.txt ]; then`,
+          `    echo "__VELORA_WARN_B__" >&2`,
+          `    cat _cerr.txt >&2`,
+          `    echo "" >&2`,
+          `    echo "__VELORA_WARN_E__" >&2`,
+          `  fi`,
+          `fi`
+        );
+      }
+      lines.push(
+        runExecLine,
+        `rc=$?`,
+        `rm -rf ${shellQuote(runDir)}`,
+        `exit $rc`
+      );
+      return lines.join('\n');
     };
-  }
 
-  try {
-    await sandbox.writeFiles([
-      { path: `${prep.runDir}/_stdin.txt`, content: Buffer.from(stdin || '', 'utf8') },
-    ]);
+    const writeLargeStdinOrSource = async () => {
+      const filesToWrite = [
+        { path: `${runDir}/${fileName}`, content: Buffer.from(sourceText, 'utf8') },
+      ];
+      if (stdin && stdinB64.length > 16384) {
+        filesToWrite.push({ path: `${runDir}/_stdin.txt`, content: Buffer.from(stdin, 'utf8') });
+      }
+      await sandbox.writeFiles(filesToWrite);
+    };
 
-    const runRes = await sandbox.runCommand({
+    // Cached binaries skip writeFiles completely unless stdin is huge (>16KB)
+    if (!cacheKnown || (stdin && stdinB64.length > 16384)) {
+      await writeLargeStdinOrSource();
+    }
+
+    const totalTimeout = (spec.compileTimeoutMs ?? 12_000) + (spec.runTimeoutMs ?? 10_000) + 3000;
+    let res = await sandbox.runCommand({
       cmd: 'bash',
-      args: ['-c', 'exec "$@" < _stdin.txt', '--', ...prep.runCmd],
-      cwd: prep.runDir,
-      timeoutMs: prep.runTimeoutMs,
+      args: ['-c', buildSingleBashScript()],
+      timeoutMs: totalTimeout,
     });
 
-    const [stdoutRaw, stderrRaw] = await Promise.all([
-      runRes.stdout().catch(() => ''),
-      runRes.stderr().catch(() => ''),
+    let [stdoutRaw, stderrRaw] = await Promise.all([
+      res.stdout().catch(() => ''),
+      res.stderr().catch(() => ''),
     ]);
 
-    const timedOut = runRes.exitCode === 137 || runRes.exitCode === 124;
+    if (res.exitCode === 99 || stderrRaw.includes('__VELORA_CACHE_MISS__')) {
+      unmarkBinCompiled(sandbox.name, cachedBinPath);
+      await writeLargeStdinOrSource();
+      res = await sandbox.runCommand({
+        cmd: 'bash',
+        args: ['-c', buildSingleBashScript()],
+        timeoutMs: totalTimeout,
+      });
+      [stdoutRaw, stderrRaw] = await Promise.all([
+        res.stdout().catch(() => ''),
+        res.stderr().catch(() => ''),
+      ]);
+    }
+
+    const parsed = parseCompilerAndRuntimeOutput(stdoutRaw, stderrRaw, res.exitCode);
+    const totalMs = Date.now() - startedAt;
+
+    if (parsed.isCompileError) {
+      return {
+        stdout: '',
+        stderr: truncateText(parsed.compileStderr),
+        exitCode: 1,
+        durationMs: totalMs,
+        compileTimeMs: totalMs,
+        compileError: true,
+        errorLines: parseErrorLines(parsed.compileStderr, fileName),
+      };
+    }
+
+    if (spec.compiled && cachedBinPath) {
+      markBinCompiled(sandbox.name, cachedBinPath);
+    }
+
+    const timedOut = res.exitCode === 137 || res.exitCode === 124;
 
     return {
-      stdout: truncateText(stdoutRaw),
-      stderr: truncateText(stderrRaw),
-      exitCode: runRes.exitCode ?? (timedOut ? 124 : 1),
-      durationMs: Date.now() - startedAt,
+      stdout: truncateText(parsed.stdout),
+      stderr: truncateText(parsed.stderr),
+      exitCode: res.exitCode ?? (timedOut ? 124 : 1),
+      durationMs: totalMs,
       timedOut,
-      compileTimeMs: prep.compileTimeMs,
-      compileWarnings: prep.compileWarnings,
-      errorLines: parseErrorLines(stderrRaw, prep.fileName),
+      compileTimeMs: 0,
+      compileWarnings: parsed.compileWarnings,
+      errorLines: parseErrorLines(parsed.stderr, fileName),
     };
-  } finally {
-    sandbox.runCommand({ cmd: 'rm', args: ['-rf', prep.runDir], timeoutMs: 4000 }).catch(() => {});
-  }
+  });
 }

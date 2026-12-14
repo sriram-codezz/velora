@@ -265,6 +265,9 @@ export function App() {
         }
       })
       .catch(() => {});
+
+    // Pre-warm cloud sandbox during startup splash so first Run is instant
+    fetch('/api/warmup', { method: 'POST' }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -420,6 +423,10 @@ export function App() {
             stdin: currentStdin,
           }),
         });
+        if (!resp.ok) {
+          const text = await resp.text().catch(() => '');
+          throw new Error(text || `Runner returned HTTP ${resp.status}`);
+        }
         const data: ExecutionResult = await resp.json();
         setExecutionResult(data);
       } catch (err) {
@@ -438,7 +445,7 @@ export function App() {
       return;
     }
 
-    // Programiz-style interactive PTY terminal execution
+    // Programiz-style interactive PTY terminal execution (or instant cloud fast-path)
     setTerminalSegments([]);
     setIsRunning(true);
     try {
@@ -451,10 +458,15 @@ export function App() {
           stdin: currentStdin,
         }),
       });
+      if (!resp.ok) {
+        const errPayload = await resp.json().catch(() => null);
+        throw new Error(errPayload?.error || `Runner returned HTTP ${resp.status}`);
+      }
       const payload = await resp.json();
 
       if (payload.immediate) {
         const imm: ExecutionResult = payload.immediate;
+        if (imm.compileWarnings) appendSegment('status', `${imm.compileWarnings}\n`);
         if (imm.stdout) appendSegment('output', imm.stdout);
         if (imm.stderr) appendSegment('error', imm.stderr);
         const banner =
@@ -467,17 +479,27 @@ export function App() {
         return;
       }
 
+      if (!payload.sessionId) {
+        throw new Error('Execution session did not return a session ID.');
+      }
+
       const sid: string = payload.sessionId;
       activeSessionIdRef.current = sid;
       const es = new EventSource(`/api/sessions/${sid}/stream`);
       eventSourceRef.current = es;
+      let finished = false;
+      let capturedStreamText = '';
 
       es.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'data') {
             appendSegment('output', msg.text);
+            if (capturedStreamText.length < 32_768) {
+              capturedStreamText += msg.text;
+            }
           } else if (msg.type === 'exit') {
+            finished = true;
             const exitCode = Number(msg.exitCode ?? 0);
             const banner = msg.stopped
               ? '\n=== Execution Stopped ===\n'
@@ -488,8 +510,8 @@ export function App() {
               : `\n=== Code Exited With Error (code ${exitCode}) ===\n`;
             appendSegment('status', banner);
             setExecutionResult({
-              stdout: '',
-              stderr: '',
+              stdout: exitCode === 0 ? capturedStreamText : '',
+              stderr: exitCode !== 0 ? capturedStreamText : '',
               exitCode,
               durationMs: Number(msg.durationMs ?? 0),
               timedOut: Boolean(msg.timedOut),
@@ -506,19 +528,31 @@ export function App() {
       };
 
       es.onerror = () => {
-        if (activeSessionIdRef.current === sid) {
+        if (!finished && activeSessionIdRef.current === sid) {
+          appendSegment('error', '\nStream interrupted — please click Run again.\n');
+          setExecutionResult({
+            stdout: '',
+            stderr: capturedStreamText || 'Stream disconnected before program exited.',
+            exitCode: 1,
+            durationMs: 0,
+          });
           activeSessionIdRef.current = null;
           setIsRunning(false);
         }
         es.close();
       };
     } catch (err) {
-      appendSegment(
-        'error',
+      const msg =
         err instanceof Error
-          ? `Runner connection error: ${err.message}\n`
-          : 'Runner connection failed.\n'
-      );
+          ? `Runner connection error: ${err.message}`
+          : 'Runner connection failed.';
+      appendSegment('error', `${msg}\n`);
+      setExecutionResult({
+        stdout: '',
+        stderr: msg,
+        exitCode: 1,
+        durationMs: 0,
+      });
       setIsRunning(false);
     }
   }, [

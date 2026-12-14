@@ -15,6 +15,7 @@ import {
   getSandboxRuntimes,
   isSandboxEnabled,
   startSandboxInteractiveSession,
+  warmUpSandbox,
 } from './sandbox.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -140,8 +141,79 @@ function checkBinary(bin, args = ['--version']) {
 
 let cachedRuntimes = null;
 
+function captureHeaderOidc(req) {
+  const headerOidc = typeof req?.headers?.['x-vercel-oidc-token'] === 'string'
+    ? req.headers['x-vercel-oidc-token'].trim()
+    : '';
+  if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
+    process.env.VERCEL_OIDC_TOKEN = headerOidc;
+  }
+}
+
+function codeNeedsInteractivePty(lang, code) {
+  if (!code) return false;
+  switch (lang) {
+    case 'c':
+    case 'cpp':
+      return /\b(scanf|vscanf|fscanf\s*\(\s*stdin|gets|fgets\s*\([^)]*stdin|getchar|getc\s*\(\s*stdin|fgetc\s*\(\s*stdin|getline|cin\s*>>|cin\.|getch|getche)\b/.test(code);
+    case 'python':
+      return /\b(input\s*\(|sys\.stdin)\b/.test(code);
+    case 'javascript':
+    case 'typescript':
+      return /\b(readline|process\.stdin|prompt\s*\()\b/.test(code);
+    case 'java':
+      return /\b(Scanner|BufferedReader|Console|System\.in)\b/.test(code);
+    case 'go':
+      return /\b(fmt\.Scan|bufio\.New|os\.Stdin)\b/.test(code);
+    case 'rust':
+      return /\b(io::stdin|stdin\s*\(\))\b/.test(code);
+    case 'csharp':
+      return /\b(Console\.Read|Console\.In)\b/.test(code);
+    case 'kotlin':
+    case 'scala':
+    case 'swift':
+    case 'dart':
+      return /\b(readLine|readln|StdIn|stdin\.readLine)\b/.test(code);
+    case 'php':
+      return /\b(readline|fgets\s*\(\s*STDIN|STDIN)\b/.test(code);
+    case 'ruby':
+      return /\b(gets|STDIN|readline)\b/.test(code);
+    case 'lua':
+      return /\b(io\.read|io\.stdin)\b/.test(code);
+    case 'perl':
+      return /(<STDIN>|<>|\breadline\b)/.test(code);
+    case 'haskell':
+      return /\b(getLine|getContents|interact)\b/.test(code);
+    case 'r':
+      return /\b(readline|readLines\s*\(\s*file\s*\(\s*["']stdin["'])\b/.test(code);
+    case 'bash':
+      return /(^|\s|;|&)read(\s|$)/m.test(code);
+    default:
+      return false;
+  }
+}
+
 async function detectRuntimes() {
   if (cachedRuntimes) return cachedRuntimes;
+
+  // On Vercel serverless, skip spawning 19 missing binaries and build capability map in 0ms
+  if (process.env.VERCEL && isSandboxEnabled()) {
+    const map = {
+      ...getSandboxRuntimes(),
+      javascript: { available: true, version: process.version },
+      typescript: { available: true, version: `esbuild + ${process.version}` },
+      html: { available: true, version: 'Built-in Live Browser' },
+      css: { available: true, version: 'Built-in Live Browser' },
+      markdown: { available: true, version: 'Built-in Preview' },
+      svg: { available: true, version: 'Built-in Preview' },
+      json: { available: true, version: 'Validator & Formatter' },
+      yaml: { available: true, version: 'Syntax & Validator' },
+      xml: { available: true, version: 'Built-in Preview' },
+    };
+    cachedRuntimes = map;
+    return map;
+  }
+
   const checks = {
     c: checkBinary('gcc', ['--version']),
     cpp: checkBinary('g++', ['--version']),
@@ -340,6 +412,28 @@ app.get('/api/runtimes', async (_req, res) => {
   res.json({ runtimes });
 });
 
+app.post('/api/warmup', async (req, res) => {
+  if (!isSandboxEnabled()) {
+    return res.json({ ok: true, mode: 'local', warmupMs: 0 });
+  }
+  const startedAt = performance.now();
+  captureHeaderOidc(req);
+  try {
+    const sandboxName = await warmUpSandbox();
+    return res.json({
+      ok: true,
+      sandboxName,
+      warmupMs: Math.round(performance.now() - startedAt),
+    });
+  } catch (err) {
+    return res.json({
+      ok: false,
+      warmupMs: Math.round(performance.now() - startedAt),
+      error: err instanceof Error ? err.message : 'Warmup deferred',
+    });
+  }
+});
+
 app.get('/api/ai/status', (req, res) => {
   const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
     ? req.headers['x-vercel-oidc-token'].trim()
@@ -521,7 +615,7 @@ async function prepareExecution(lang, code) {
 }
 
 app.post('/api/sessions', async (req, res) => {
-  const { language, code = '', stdin = '' } = req.body || {};
+  const { language, code = '', stdin = '', forceInteractive = false } = req.body || {};
   if (!language || typeof code !== 'string') {
     return res.status(400).json({ error: 'language and code are required.' });
   }
@@ -567,18 +661,14 @@ app.post('/api/sessions', async (req, res) => {
     });
   }
 
+  const interactiveNeeded = Boolean(forceInteractive) || codeNeedsInteractivePty(lang, code);
+
   try {
     if (process.env.VERCEL) {
-      const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
-        ? req.headers['x-vercel-oidc-token'].trim()
-        : '';
-      if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
-        process.env.VERCEL_OIDC_TOKEN = headerOidc;
-      }
+      captureHeaderOidc(req);
 
-      // Fast path for non-interactive JS/TS in Function
-      const needsInteractiveStdin = /\b(readline|process\.stdin|prompt\s*\()\b/.test(code);
-      if ((lang === 'javascript' || lang === 'typescript') && !needsInteractiveStdin) {
+      // Instant fast-path for non-interactive JS/TS right inside the serverless function (~15ms)
+      if ((lang === 'javascript' || lang === 'typescript') && !interactiveNeeded) {
         const prep = await prepareExecution(lang, code);
         if (prep.compileError) return res.json({ immediate: prep.compileError });
         const execResult = await runProcess(prep.cmd, prep.args, { cwd: prep.cwd, stdin });
@@ -593,6 +683,18 @@ app.post('/api/sessions', async (req, res) => {
             errorLines: parseErrorLines(execResult.stderr, prep.sourceName),
           },
         });
+      }
+
+      // Single-roundtrip Cloud Sandbox fast-path for non-interactive code (C/C++/Python/Java/Go/Rust/etc.)
+      if (!interactiveNeeded && getSandboxRuntimes()[lang]) {
+        const sbResult = await executeInVercelSandbox({
+          language: lang,
+          code,
+          stdin,
+          extractJavaClassName,
+          parseErrorLines,
+        });
+        return res.json({ immediate: sbResult });
       }
 
       // True Programiz-style interactive PTY session inside warm Velora Cloud Sandbox
@@ -774,12 +876,7 @@ app.get('/api/sessions/:id/stream', async (req, res) => {
     return res.status(404).end();
   }
 
-  const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
-    ? req.headers['x-vercel-oidc-token'].trim()
-    : '';
-  if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
-    process.env.VERCEL_OIDC_TOKEN = headerOidc;
-  }
+  captureHeaderOidc(req);
 
   const sandboxName = id.slice(0, sep);
   const runId = id.slice(sep + 2);
@@ -862,13 +959,22 @@ app.get('/api/sessions/:id/stream', async (req, res) => {
     }
 
     if (!sentExit && !closed) {
+      let recoveredExit = { exitCode: 0, timedOut: false, stopped: false };
+      try {
+        const exitBuf = await sandbox.readFileToBuffer({ path: `${runDir}/exit.json` });
+        if (exitBuf) {
+          recoveredExit = JSON.parse(exitBuf.toString('utf8'));
+        }
+      } catch {
+        // exit.json absent or unreadable; fallback cleanly
+      }
       res.write(
         `data: ${JSON.stringify({
           type: 'exit',
-          exitCode: 0,
+          exitCode: recoveredExit.exitCode ?? 0,
           durationMs: Math.round(performance.now() - startTime),
-          timedOut: false,
-          stopped: false,
+          timedOut: Boolean(recoveredExit.timedOut),
+          stopped: Boolean(recoveredExit.stopped),
           errorLines: parseErrorLines(totalOut, meta?.sourceName || 'main'),
         })}\n\n`
       );
@@ -907,12 +1013,7 @@ app.post('/api/sessions/:id/input', async (req, res) => {
 
   const sep = id.indexOf('__');
   if (sep > 0 && isSandboxEnabled() && typeof data === 'string') {
-    const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
-      ? req.headers['x-vercel-oidc-token'].trim()
-      : '';
-    if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
-      process.env.VERCEL_OIDC_TOKEN = headerOidc;
-    }
+    captureHeaderOidc(req);
     const sandboxName = id.slice(0, sep);
     const runId = id.slice(sep + 2);
     const runDir = `/tmp/vrun_${runId}`;
@@ -994,12 +1095,7 @@ app.post('/api/execute', async (req, res) => {
     getSandboxRuntimes()[lang]
   ) {
     try {
-      const headerOidc = typeof req.headers['x-vercel-oidc-token'] === 'string'
-        ? req.headers['x-vercel-oidc-token'].trim()
-        : '';
-      if (headerOidc && !process.env.VERCEL_OIDC_TOKEN) {
-        process.env.VERCEL_OIDC_TOKEN = headerOidc;
-      }
+      captureHeaderOidc(req);
       const sbResult = await executeInVercelSandbox({
         language: lang,
         code,

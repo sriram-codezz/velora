@@ -11,6 +11,7 @@ import {
   Maximize2,
   PanelLeft,
   Trash2,
+  Eraser,
   Download,
   FileCode2,
   FolderOpen,
@@ -27,6 +28,7 @@ import {
 import { DEFAULT_FILES } from './data/defaultWorkspace';
 import {
   detectLanguageFromFilename,
+  getBasicSkeleton,
   getLanguageById,
   LANGUAGES,
   LanguageConfig,
@@ -772,6 +774,14 @@ export function App() {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
 
+  const handleClearWorkspace = () => {
+    const skeleton = getBasicSkeleton(activeFile.languageId, activeFile.name);
+    handleUpdateContent(skeleton.code);
+    setExecutionResult(null);
+    setAiIssues([]);
+    setJumpToLineRequest({ line: skeleton.cursorLine, token: Date.now() });
+  };
+
   const startWorkspaceResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const el = workspaceRef.current;
@@ -1323,6 +1333,14 @@ export function App() {
             </div>
 
             <div className="tabs-right-tools">
+              <button
+                className="clear-workspace-btn"
+                onClick={handleClearWorkspace}
+                title={`Clear workspace & insert basic ${activeLanguage.name} syntax`}
+              >
+                <Eraser size={13} />
+                <span>Clear</span>
+              </button>
               <button
                 className="icon-btn-sm"
                 onClick={handleDownloadActive}

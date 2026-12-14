@@ -678,6 +678,130 @@ export function getLanguageById(id: string): LanguageConfig {
   return LANGUAGES.find((l) => l.id === id) ?? LANGUAGES[0];
 }
 
+export function getBasicSkeleton(
+  languageId: string,
+  filename?: string
+): { code: string; cursorLine: number } {
+  const id = languageId.toLowerCase();
+  const baseClassName =
+    filename && filename.endsWith('.java')
+      ? filename.replace(/\.java$/i, '').replace(/[^A-Za-z0-9_]/g, '') || 'Main'
+      : 'Main';
+
+  const skeletons: Record<string, { code: string; cursorLine: number }> = {
+    c: {
+      code: `#include <stdio.h>\n\nint main(void) {\n    \n\n    return 0;\n}\n`,
+      cursorLine: 4,
+    },
+    cpp: {
+      code: `#include <iostream>\nusing namespace std;\n\nint main() {\n    \n\n    return 0;\n}\n`,
+      cursorLine: 5,
+    },
+    python: {
+      code: `def main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n`,
+      cursorLine: 2,
+    },
+    javascript: {
+      code: `function main() {\n    \n}\n\nmain();\n`,
+      cursorLine: 2,
+    },
+    typescript: {
+      code: `function main(): void {\n    \n}\n\nmain();\n`,
+      cursorLine: 2,
+    },
+    html: {
+      code: `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Document</title>\n</head>\n<body>\n  \n</body>\n</html>\n`,
+      cursorLine: 9,
+    },
+    css: {
+      code: `* {\n  box-sizing: border-box;\n  margin: 0;\n  padding: 0;\n}\n\nbody {\n  font-family: system-ui, sans-serif;\n}\n`,
+      cursorLine: 8,
+    },
+    java: {
+      code: `public class ${baseClassName} {\n    public static void main(String[] args) {\n        \n    }\n}\n`,
+      cursorLine: 3,
+    },
+    sql: {
+      code: `-- SQLite Query\nSELECT 1;\n`,
+      cursorLine: 2,
+    },
+    bash: {
+      code: `#!/usr/bin/env bash\nset -e\n\n`,
+      cursorLine: 4,
+    },
+    go: {
+      code: `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("")\n}\n`,
+      cursorLine: 6,
+    },
+    rust: {
+      code: `fn main() {\n    \n}\n`,
+      cursorLine: 2,
+    },
+    php: {
+      code: `<?php\n\n`,
+      cursorLine: 3,
+    },
+    ruby: {
+      code: `# Ruby script\n\n`,
+      cursorLine: 3,
+    },
+    csharp: {
+      code: `using System;\n\nclass Program {\n    static void Main(string[] args) {\n        \n    }\n}\n`,
+      cursorLine: 5,
+    },
+    kotlin: {
+      code: `fun main(args: Array<String>) {\n    \n}\n`,
+      cursorLine: 2,
+    },
+    swift: {
+      code: `import Foundation\n\nfunc main() {\n    \n}\n\nmain()\n`,
+      cursorLine: 4,
+    },
+    dart: {
+      code: `void main() {\n  \n}\n`,
+      cursorLine: 2,
+    },
+    lua: {
+      code: `-- Lua script\n\n`,
+      cursorLine: 3,
+    },
+    r: {
+      code: `# R script\n\n`,
+      cursorLine: 3,
+    },
+    perl: {
+      code: `use strict;\nuse warnings;\n\n`,
+      cursorLine: 4,
+    },
+    haskell: {
+      code: `main :: IO ()\nmain = do\n    return ()\n`,
+      cursorLine: 3,
+    },
+    scala: {
+      code: `object Main {\n  def main(args: Array[String]): Unit = {\n    \n  }\n}\n`,
+      cursorLine: 3,
+    },
+    markdown: {
+      code: `# Title\n\n`,
+      cursorLine: 3,
+    },
+    json: {
+      code: `{\n  \n}\n`,
+      cursorLine: 2,
+    },
+    svg: {
+      code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">\n  \n</svg>\n`,
+      cursorLine: 2,
+    },
+    yaml: {
+      code: `# Configuration\nname: app\n`,
+      cursorLine: 2,
+    },
+  };
+
+  return skeletons[id] ?? { code: getLanguageById(id).starterCode, cursorLine: 1 };
+}
+
 export function detectLanguageFromFilename(filename: string): LanguageConfig {
   const ext = filename.split('.').pop()?.toLowerCase() ?? '';
   return (

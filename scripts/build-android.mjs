@@ -126,11 +126,18 @@ function main() {
   const skipApk = process.argv.includes('--aab-only');
 
   if (!skipApk) {
-    console.log('[build-android] Building Universal + Split APKs (arm64-v8a, armeabi-v7a, x86_64)...');
+    console.log('[build-android] Building Universal APK...');
+    run('npx', ['tauri', 'android', 'build', '--ci', '--apk', '--target', 'aarch64', 'armv7', 'x86_64'], { env: buildEnv });
+
+    console.log('[build-android] Building Split APKs (arm64-v8a, armeabi-v7a, x86_64)...');
     run('npx', ['tauri', 'android', 'build', '--ci', '--apk', '--split-per-abi', '--target', 'aarch64', 'armv7', 'x86_64'], { env: buildEnv });
 
     const apkOutDir = path.join(GEN_ANDROID_DIR, 'app', 'build', 'outputs', 'apk');
     const apks = collectFiles(apkOutDir, '.apk');
+    if (apks.length === 0) {
+      console.error('[build-android] No APK files were produced.');
+      process.exit(1);
+    }
     for (const apk of apks) {
       const sizeMb = statSync(apk).size / (1024 * 1024);
       console.log(`  - ${path.relative(ROOT_DIR, apk)}: ${sizeMb.toFixed(2)} MiB`);

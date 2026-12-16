@@ -36,10 +36,6 @@ val hasReleaseSigning = !envKeystorePath.isNullOrBlank() &&
     !envKeyAlias.isNullOrBlank() &&
     !envKeyPassword.isNullOrBlank()
 
-val isBundleTask = gradle.startParameter.taskNames.any {
-    it.contains("bundle", ignoreCase = true)
-}
-
 android {
     compileSdk = 35
     namespace = "com.sriram.velora"
@@ -62,16 +58,6 @@ android {
                 keyAlias = envKeyAlias
                 keyPassword = envKeyPassword
             }
-        }
-    }
-
-    splits {
-        abi {
-            // Strictly disabled for AAB bundle tasks so bundleRelease never fails
-            isEnable = !isBundleTask
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
         }
     }
 

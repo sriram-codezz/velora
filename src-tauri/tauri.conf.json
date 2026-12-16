@@ -1,0 +1,142 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Velora",
+  "version": "1.0.0",
+  "identifier": "com.sriram.velora",
+  "build": {
+    "beforeDevCommand": "npm run dev:web",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build:web",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Velora",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self'; frame-src preview://localhost http://preview.localhost https://preview.localhost data: blob:; connect-src 'self' https://api.github.com/repos/sriram-codezz/velora/releases/latest",
+      "headers": {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+        "Cross-Origin-Resource-Policy": "same-origin"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi", "appimage", "deb", "rpm", "pacman"],
+    "createUpdaterArtifacts": true,
+    "publisher": "Sriram Kumar",
+    "copyright": "Copyright © 2026 Sriram Kumar",
+    "homepage": "https://github.com/sriram-codezz/velora",
+    "category": "DeveloperTool",
+    "shortDescription": "100% offline-first cross-platform code studio",
+    "longDescription": "Velora is a 100% offline-first cross-platform IDE with CodeMirror 6, native compiler integration, lazy WASM runtimes (Python, C/C++, JS/TS, SQLite), interactive stdin, live browser preview, and Offline AI Copilot.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/48x48.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/512x512.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "allowDowngrades": false,
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "template": "../packaging/windows/velora-installer.nsi"
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "libayatana-appindicator3-1",
+          "librsvg2-2"
+        ],
+        "files": {
+          "/usr/share/applications/com.sriram.velora.desktop": "../packaging/linux/com.sriram.velora.desktop",
+          "/usr/share/metainfo/com.sriram.velora.metainfo.xml": "../packaging/linux/com.sriram.velora.metainfo.xml",
+          "/usr/share/icons/hicolor/32x32/apps/com.sriram.velora.png": "../packaging/linux/icons/32x32/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/48x48/apps/com.sriram.velora.png": "../packaging/linux/icons/48x48/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/64x64/apps/com.sriram.velora.png": "../packaging/linux/icons/64x64/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/128x128/apps/com.sriram.velora.png": "../packaging/linux/icons/128x128/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/256x256/apps/com.sriram.velora.png": "../packaging/linux/icons/256x256/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/512x512/apps/com.sriram.velora.png": "../packaging/linux/icons/512x512/com.sriram.velora.png"
+        }
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libayatana-appindicator-gtk3",
+          "librsvg2"
+        ],
+        "files": {
+          "/usr/share/applications/com.sriram.velora.desktop": "../packaging/linux/com.sriram.velora.desktop",
+          "/usr/share/metainfo/com.sriram.velora.metainfo.xml": "../packaging/linux/com.sriram.velora.metainfo.xml",
+          "/usr/share/icons/hicolor/32x32/apps/com.sriram.velora.png": "../packaging/linux/icons/32x32/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/48x48/apps/com.sriram.velora.png": "../packaging/linux/icons/48x48/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/64x64/apps/com.sriram.velora.png": "../packaging/linux/icons/64x64/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/128x128/apps/com.sriram.velora.png": "../packaging/linux/icons/128x128/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/256x256/apps/com.sriram.velora.png": "../packaging/linux/icons/256x256/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/512x512/apps/com.sriram.velora.png": "../packaging/linux/icons/512x512/com.sriram.velora.png"
+        }
+      },
+      "pacman": {
+        "depends": [
+          "webkit2gtk-4.1",
+          "gtk3",
+          "libayatana-appindicator",
+          "librsvg",
+          "hicolor-icon-theme"
+        ],
+        "files": {
+          "/usr/share/applications/com.sriram.velora.desktop": "../packaging/linux/com.sriram.velora.desktop",
+          "/usr/share/metainfo/com.sriram.velora.metainfo.xml": "../packaging/linux/com.sriram.velora.metainfo.xml",
+          "/usr/share/icons/hicolor/32x32/apps/com.sriram.velora.png": "../packaging/linux/icons/32x32/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/48x48/apps/com.sriram.velora.png": "../packaging/linux/icons/48x48/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/64x64/apps/com.sriram.velora.png": "../packaging/linux/icons/64x64/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/128x128/apps/com.sriram.velora.png": "../packaging/linux/icons/128x128/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/256x256/apps/com.sriram.velora.png": "../packaging/linux/icons/256x256/com.sriram.velora.png",
+          "/usr/share/icons/hicolor/512x512/apps/com.sriram.velora.png": "../packaging/linux/icons/512x512/com.sriram.velora.png"
+        }
+      }
+    }
+  },
+  "plugins": {
+    "sql": {
+      "preload": [
+        "sqlite:velora_meta.db"
+      ]
+    },
+    "updater": {
+      "endpoints": [
+        "https://github.com/sriram-codezz/velora/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEwRDhBMEU4NzYyMUZDNEMKUldSTS9DRjI2S0RZRU9MeStsV2FJdDRmcjdzSjZ1dnlCcWJBeVJMcUczbHlGbFNnNU9zK3RTS3gK"
+    }
+  }
+}

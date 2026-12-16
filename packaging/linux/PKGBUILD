@@ -1,0 +1,67 @@
+# Maintainer: Sriram Kumar <sriram-codezz@users.noreply.github.com>
+pkgname=velora-bin
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Velora — 100% offline-first cross-platform IDE (repackaged from official AppImage)'
+arch=('x86_64')
+url='https://github.com/sriram-codezz/velora'
+license=('MIT')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'libayatana-appindicator'
+  'fuse2'
+  'hicolor-icon-theme'
+)
+provides=('velora')
+conflicts=('velora')
+options=('!strip' '!debug')
+
+_appimage="Velora_${pkgver}_amd64.AppImage"
+source=(
+  "${_appimage}::https://github.com/sriram-codezz/velora/releases/download/v${pkgver}/${_appimage}"
+  'com.sriram.velora.desktop'
+  'com.sriram.velora.metainfo.xml'
+)
+sha256sums=(
+  'SKIP'
+  'SKIP'
+  'SKIP'
+)
+
+prepare() {
+  chmod +x "${srcdir}/${_appimage}"
+  rm -rf "${srcdir}/squashfs-root"
+  "${srcdir}/${_appimage}" --appimage-extract >/dev/null
+}
+
+package() {
+  install -dm755 "${pkgdir}/opt/velora"
+  cp -a "${srcdir}/squashfs-root/." "${pkgdir}/opt/velora/"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  if [[ -x "${pkgdir}/opt/velora/usr/bin/velora" ]]; then
+    ln -s /opt/velora/usr/bin/velora "${pkgdir}/usr/bin/velora"
+  else
+    ln -s /opt/velora/AppRun "${pkgdir}/usr/bin/velora"
+  fi
+
+  install -Dm644 "${srcdir}/com.sriram.velora.desktop" \
+    "${pkgdir}/usr/share/applications/com.sriram.velora.desktop"
+  install -Dm644 "${srcdir}/com.sriram.velora.metainfo.xml" \
+    "${pkgdir}/usr/share/metainfo/com.sriram.velora.metainfo.xml"
+
+  local _size _found_icon
+  for _size in 32x32 48x48 64x64 128x128 256x256 512x512; do
+    _found_icon=""
+    if [[ -f "${srcdir}/icons/${_size}/com.sriram.velora.png" ]]; then
+      _found_icon="${srcdir}/icons/${_size}/com.sriram.velora.png"
+    else
+      _found_icon="$(find "${srcdir}/squashfs-root/usr/share/icons/hicolor/${_size}/apps" -maxdepth 1 -type f -name '*.png' 2>/dev/null | head -n 1 || true)"
+    fi
+    if [[ -n "${_found_icon}" && -f "${_found_icon}" ]]; then
+      install -Dm644 "${_found_icon}" \
+        "${pkgdir}/usr/share/icons/hicolor/${_size}/apps/com.sriram.velora.png"
+    fi
+  done
+}

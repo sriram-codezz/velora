@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.sriram.velora</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Velora</name>
+  <summary>100% offline-first cross-platform code studio</summary>
+  <developer id="com.sriram">
+    <name>Sriram Kumar</name>
+  </developer>
+
+  <description>
+    <p>
+      Velora is a 100% offline-first cross-platform IDE built with Tauri 2, CodeMirror 6,
+      native desktop compiler integration, and locally bundled WASM runtimes.
+    </p>
+    <p>
+      Write, compile, and run Python, C, C++, JavaScript, TypeScript, SQL, HTML, CSS,
+      Markdown, and 27+ languages completely offline with interactive terminal stdin,
+      isolated live preview, 10 studio themes, and an offline AI Copilot.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">com.sriram.velora.desktop</launchable>
+
+  <url type="homepage">https://github.com/sriram-codezz/velora</url>
+  <url type="bugtracker">https://github.com/sriram-codezz/velora/issues</url>
+
+  <provides>
+    <binary>velora</binary>
+  </provides>
+
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description>
+        <p>
+          Initial v1.0.0 release of Velora featuring offline WASM and native runners,
+          CodeMirror 6 editor with 10 studio themes, interactive stdin, isolated live
+          browser preview, and Offline AI Copilot.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

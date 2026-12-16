@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="velora_splash_bg">#081B4B</color>
+    <color name="velora_accent">#38BDF8</color>
+</resources>

@@ -1,0 +1,382 @@
+name: Velora Release CI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VELORA_VERSION: '1.0.0'
+
+jobs:
+  build-windows:
+    name: Windows (${{ matrix.target }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+            arch_label: x64
+          - target: aarch64-pc-windows-msvc
+            bundles: nsis
+            arch_label: arm64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Setup Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Ensure Visual Studio ARM64 C++ build tools
+        if: matrix.target == 'aarch64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          & $installer modify --installPath "$vsPath" --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --quiet --wait --norestart
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build Windows installers (${{ matrix.bundles }})
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: node scripts/build-windows.mjs --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Collect Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release/windows-${{ matrix.arch_label }} | Out-Null
+          $bundleRoot = "src-tauri/target/${{ matrix.target }}/release/bundle"
+          Get-ChildItem -Path "$bundleRoot" -Recurse -Include *.exe,*.msi,*.sig | ForEach-Object {
+            Copy-Item $_.FullName -Destination "dist-release/windows-${{ matrix.arch_label }}/"
+          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-windows-${{ matrix.arch_label }}
+          path: dist-release/windows-${{ matrix.arch_label }}/*
+
+  build-linux-x64:
+    name: Linux x86_64 (Ubuntu 22.04 + Arch container)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri & validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            rpm \
+            libfuse2 \
+            python3-yaml \
+            desktop-file-utils \
+            appstream \
+            flatpak \
+            flatpak-builder
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Validate desktop entry, AppStream XML, and Flatpak manifest
+        run: |
+          desktop-file-validate packaging/linux/com.sriram.velora.desktop
+          appstreamcli validate --no-net packaging/linux/com.sriram.velora.metainfo.xml
+          python3 -c "import yaml; m = yaml.safe_load(open('packaging/linux/com.sriram.velora.yml')); assert m['app-id'] == 'com.sriram.velora'; assert '--share=network' not in m.get('finish-args', [])"
+
+      - name: Build Linux x86_64 packages (AppImage, deb, rpm, pacman)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: node scripts/build-linux.mjs --bundles appimage,deb,rpm,pacman
+
+      - name: Collect Linux x86_64 artifacts
+        run: |
+          mkdir -p dist-release/linux-x64
+          find src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-x64/ \;
+
+      - name: Build & lint Arch package (makepkg + namcap) in archlinux:latest container
+        run: |
+          mkdir -p arch-build
+          cp packaging/linux/PKGBUILD arch-build/
+          cp packaging/linux/com.sriram.velora.desktop arch-build/
+          cp packaging/linux/com.sriram.velora.metainfo.xml arch-build/
+          cp -r packaging/linux/icons arch-build/
+          APPIMAGE_PATH=$(ls dist-release/linux-x64/*.AppImage | head -n 1)
+          cp "$APPIMAGE_PATH" "arch-build/Velora_${VELORA_VERSION}_amd64.AppImage"
+          docker run --rm -v "$PWD/arch-build:/work" -w /work archlinux:latest bash -lc '
+            set -euo pipefail
+            pacman -Syu --noconfirm base-devel namcap fuse2
+            useradd -m builder
+            chown -R builder:builder /work
+            su - builder -c "cd /work && SKIP_CHECKS=1 makepkg -f -d --skipinteg"
+            namcap /work/velora-bin-*.pkg.tar.zst || true
+          '
+          cp arch-build/velora-bin-*.pkg.tar.zst dist-release/linux-x64/
+
+      - name: Upload Linux x86_64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-linux-x64
+          path: dist-release/linux-x64/*
+
+  build-linux-arm64:
+    name: Linux aarch64 (Ubuntu 22.04 ARM)
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux ARM64 Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            rpm \
+            libfuse2
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build Linux aarch64 packages (AppImage, deb, rpm)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: node scripts/build-linux.mjs --bundles appimage,deb,rpm
+
+      - name: Collect Linux ARM64 artifacts
+        run: |
+          mkdir -p dist-release/linux-arm64
+          find src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-arm64/ \;
+
+      - name: Upload Linux ARM64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-linux-arm64
+          path: dist-release/linux-arm64/*
+
+  build-android:
+    name: Android (Universal APK + Split APKs + AAB)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 35 & NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Setup Rust & Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Decode Android release keystore (if configured)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/velora-release.jks"
+            echo "VELORA_KEYSTORE_PATH=${RUNNER_TEMP}/velora-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APKs & AAB
+        env:
+          VELORA_VERSION_CODE: ${{ github.run_number }}
+          VELORA_KEYSTORE_PASSWORD: ${{ secrets.VELORA_KEYSTORE_PASSWORD }}
+          VELORA_KEY_ALIAS: ${{ secrets.VELORA_KEY_ALIAS }}
+          VELORA_KEY_PASSWORD: ${{ secrets.VELORA_KEY_PASSWORD }}
+        run: node scripts/build-android.mjs
+
+      - name: Verify APK <= 60 MB budget & validate AAB via bundletool
+        run: |
+          mkdir -p dist-release/android
+          find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" -exec cp {} dist-release/android/ \;
+          find src-tauri/gen/android/app/build/outputs/bundle -type f -name "*.aab" -exec cp {} dist-release/android/ \;
+
+          for apk in dist-release/android/*.apk; do
+            size_bytes=$(stat -c%s "$apk")
+            size_mb=$(awk "BEGIN {printf \"%.2f\", $size_bytes / (1024*1024)}")
+            echo "APK $(basename "$apk"): ${size_mb} MiB"
+            if [ "$size_bytes" -gt 62914560 ]; then
+              echo "ERROR: $apk exceeds 60 MiB limit!"
+              exit 1
+            fi
+          done
+
+          BUNDLETOOL_VER="1.17.2"
+          curl -sSL "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VER}/bundletool-all-${BUNDLETOOL_VER}.jar" \
+            -o "${RUNNER_TEMP}/bundletool-all.jar"
+          AAB_FILE=$(ls dist-release/android/*.aab | head -n 1)
+          java -jar "${RUNNER_TEMP}/bundletool-all.jar" build-apks \
+            --bundle="$AAB_FILE" \
+            --output="${RUNNER_TEMP}/velora-check.apks" \
+            --mode=universal
+          rm -f "${RUNNER_TEMP}/velora-check.apks" "${RUNNER_TEMP}/velora-release.jks"
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-android
+          path: dist-release/android/*
+
+  publish-release:
+    name: Assemble latest.json, SHA256SUMS & Draft Release
+    runs-on: ubuntu-latest
+    needs:
+      - build-windows
+      - build-linux-x64
+      - build-linux-arm64
+      - build-android
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Flatten release assets, generate SHA256SUMS.txt & latest.json
+        env:
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          find release-artifacts -type f -exec cp {} release-assets/ \;
+
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+
+          python3 - <<'EOF'
+          import json, os, glob
+          from datetime import datetime, timezone
+
+          repo = os.environ["REPO"]
+          tag = os.environ["REF_NAME"]
+          if not tag.startswith("v"):
+              tag = "v1.0.0"
+          version = tag.lstrip("v")
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          platforms = {}
+
+          def add_platform(key, pattern):
+              sigs = sorted(glob.glob(f"release-assets/{pattern}.sig"))
+              if not sigs:
+                  return
+              sig_path = sigs[0]
+              bin_name = os.path.basename(sig_path)[:-4]
+              if os.path.exists(os.path.join("release-assets", bin_name)):
+                  with open(sig_path, "r", encoding="utf-8") as f:
+                      sig_text = f.read().strip()
+                  platforms[key] = {
+                      "signature": sig_text,
+                      "url": f"{base_url}/{bin_name}",
+                  }
+
+          add_platform("windows-x86_64", "*x64-setup.exe")
+          add_platform("windows-aarch64", "*arm64-setup.exe")
+          add_platform("linux-x86_64", "*amd64.AppImage")
+          add_platform("linux-aarch64", "*aarch64.AppImage")
+
+          manifest = {
+              "version": version,
+              "notes": f"Velora {tag} release",
+              "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+
+          with open("release-assets/latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          EOF
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          name: Velora ${{ github.ref_name }}
+          files: |
+            release-assets/*
+          body: |
+            Draft release for Velora (`com.sriram.velora`).
+            Includes `latest.json` (Tauri updater manifest) and `SHA256SUMS.txt`.

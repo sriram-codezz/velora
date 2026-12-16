@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-16T05:32:01.775Z",
+  "totalBytes": 44129450,
+  "fileCount": 15,
+  "files": {
+    "pyodide/pyodide.asm.wasm": {
+      "bytes": 10105545,
+      "sha256": "92160102d09feeb8c738a07c870bde47fd4c141fd70b5376188bdd951df9ea23"
+    },
+    "pyodide/pyodide.asm.js": {
+      "bytes": 1255688,
+      "sha256": "8bd8175d6b97ee4ffff85c5aaf44130fad3e9322939826f2a52d27d786ef8908"
+    },
+    "pyodide/python_stdlib.zip": {
+      "bytes": 2360738,
+      "sha256": "cb5f8d7eae384fcf27c574d8b13901de1753a50f93038130c326f85b88c9012b"
+    },
+    "pyodide/pyodide.mjs": {
+      "bytes": 13931,
+      "sha256": "0119dc60b71b676b53d61ef63f8847973f845d2c8cf2eee32a61773ed8b5b01e"
+    },
+    "pyodide/pyodide-lock.json": {
+      "bytes": 129150,
+      "sha256": "cb18729b18db7ce2482d196209c8051d8122441b817fc2f644d643b44e5e1b0f"
+    },
+    "c/bin/clang.wasm.gz": {
+      "bytes": 15721977,
+      "sha256": "b1174438d9a67b7ff11e623541b9a0572c024a9e798084b9b021dd9da2da0874"
+    },
+    "c/bin/lld.wasm.gz": {
+      "bytes": 7837837,
+      "sha256": "f842a9b5df3c6d326f0260bfd313c11c2e22bc8b8ae0387deede9a4af55779cd"
+    },
+    "c/bin/memfs.wasm.gz": {
+      "bytes": 38702,
+      "sha256": "cbca9e27ceafbca840603a39fc71e4f83bfb085237c8eab84fd0401ac76806c7"
+    },
+    "c/bin/sysroot.tar.gz": {
+      "bytes": 5401380,
+      "sha256": "195e8083bace1baf86014f134a210db354cd77825988eaac7d262161cf496c4f"
+    },
+    "c/runtime-manifest.v1.json": {
+      "bytes": 876,
+      "sha256": "1420808d0391ff2d8a2fdf2a9f6bbce8f728e06b1ed1651029ed80b226101444"
+    },
+    "c/asset-receipts.json": {
+      "bytes": 669,
+      "sha256": "48759836de871c484310fd9b461a620255bccce05bd98c8b6158df9117a2c4bc"
+    },
+    "quickjs/emscripten-module.wasm": {
+      "bytes": 503134,
+      "sha256": "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232"
+    },
+    "quickjs/emscripten-module.browser.mjs": {
+      "bytes": 9368,
+      "sha256": "3b8e916b3248062be4bbd3281c8d2832f074e6850596fc9951e93b846139ddea"
+    },
+    "sql/sql-wasm.wasm": {
+      "bytes": 688280,
+      "sha256": "6918fd54c1192011b85af0365a819411285bb5579b9ae6a7308778a1750a2765"
+    },
+    "sql/sql-wasm.mjs": {
+      "bytes": 62175,
+      "sha256": "bdecb4d3fc14b544afd011bcbd89f50552ed1537b4fa42a5b9775abae8945a07"
+    }
+  }
+}

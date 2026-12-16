@@ -1,0 +1,66 @@
+app-id: com.sriram.velora
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node20
+command: velora
+
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node20/bin
+  env:
+    CARGO_HOME: /run/build/velora/cargo
+    CARGO_NET_OFFLINE: 'true'
+    npm_config_offline: 'true'
+    npm_config_cache: /run/build/velora/npm-cache
+
+modules:
+  - name: velora
+    buildsystem: simple
+    build-commands:
+      # Offline Flatpak builds require pre-vendored dependencies:
+      #   Option 1 (Local pre-vendored build):
+      #     npm ci --offline && cargo vendor --manifest-path src-tauri/Cargo.toml src-tauri/vendor
+      #   Option 2 (Flathub submission):
+      #     Generate cargo-sources.json (flatpak-cargo-generator) & node-sources.json (flatpak-node-generator)
+      #     and add both files to `sources:` below.
+      - |
+        if [ -f cargo-sources.json ] || [ -f .cargo/config.toml ]; then
+          echo "Using preconfigured offline Cargo sources"
+        elif [ -d src-tauri/vendor ]; then
+          mkdir -p src-tauri/.cargo
+          printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "vendor"\n' > src-tauri/.cargo/config.toml
+        else
+          echo "ERROR: Offline Cargo dependencies missing. Run 'cargo vendor --manifest-path src-tauri/Cargo.toml src-tauri/vendor' or provide cargo-sources.json before flatpak-builder." >&2
+          exit 1
+        fi
+      - |
+        if [ ! -d node_modules ] && [ -f package-lock.json ] && [ -d /run/build/velora/npm-cache ]; then
+          npm ci --offline
+        fi
+      - npm run prepare:wasm
+      - npm run build:web
+      - cargo build --release --frozen --offline --manifest-path src-tauri/Cargo.toml
+      - install -Dm755 src-tauri/target/release/velora /app/bin/velora
+      - install -Dm644 packaging/linux/com.sriram.velora.desktop /app/share/applications/com.sriram.velora.desktop
+      - install -Dm644 packaging/linux/com.sriram.velora.metainfo.xml /app/share/metainfo/com.sriram.velora.metainfo.xml
+      - install -Dm644 packaging/linux/icons/32x32/com.sriram.velora.png /app/share/icons/hicolor/32x32/apps/com.sriram.velora.png
+      - install -Dm644 packaging/linux/icons/48x48/com.sriram.velora.png /app/share/icons/hicolor/48x48/apps/com.sriram.velora.png
+      - install -Dm644 packaging/linux/icons/64x64/com.sriram.velora.png /app/share/icons/hicolor/64x64/apps/com.sriram.velora.png
+      - install -Dm644 packaging/linux/icons/128x128/com.sriram.velora.png /app/share/icons/hicolor/128x128/apps/com.sriram.velora.png
+      - install -Dm644 packaging/linux/icons/256x256/com.sriram.velora.png /app/share/icons/hicolor/256x256/apps/com.sriram.velora.png
+      - install -Dm644 packaging/linux/icons/512x512/com.sriram.velora.png /app/share/icons/hicolor/512x512/apps/com.sriram.velora.png
+    sources:
+      - type: dir
+        path: ../..
+      # For Flathub CI submissions, generate and append:
+      # - cargo-sources.json   (via flatpak-cargo-generator.py src-tauri/Cargo.lock -o cargo-sources.json)
+      # - node-sources.json    (via flatpak-node-generator npm package-lock.json -o node-sources.json)

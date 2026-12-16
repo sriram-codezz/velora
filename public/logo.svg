@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="nexcodeOrb" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6296" />
+      <stop offset="52%" stop-color="#ff7a6b" />
+      <stop offset="100%" stop-color="#ffa947" />
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#nexcodeOrb)" />
+  <path
+    d="M19.5 21L30 32L19.5 43"
+    stroke="#0b0e17"
+    stroke-width="6.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M34.5 21L45 32L34.5 43"
+    stroke="#0b0e17"
+    stroke-width="6.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

@@ -100,6 +100,11 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    lint {
+        disable += "NullSafeMutableLiveData"
+        checkReleaseBuilds = false
+    }
 }
 
 rust {

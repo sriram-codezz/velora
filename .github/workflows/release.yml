@@ -135,7 +135,7 @@ jobs:
       - name: Collect Linux x86_64 artifacts
         run: |
           mkdir -p dist-release/linux-x64
-          find src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-x64/ \;
+          find src-tauri/target/release/bundle -type f \( -name "Velora*.AppImage" -o -name "Velora*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-x64/ \;
 
       - name: Build & lint Arch package (makepkg + namcap) in archlinux:latest container
         run: |
@@ -203,7 +203,7 @@ jobs:
       - name: Collect Linux ARM64 artifacts
         run: |
           mkdir -p dist-release/linux-arm64
-          find src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-arm64/ \;
+          find src-tauri/target/release/bundle -type f \( -name "Velora*.AppImage" -o -name "Velora*.AppImage.sig" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} dist-release/linux-arm64/ \;
 
       - name: Upload Linux ARM64 artifacts
         uses: actions/upload-artifact@v4

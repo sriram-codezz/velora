@@ -140,9 +140,11 @@ function main() {
     }
     for (const apk of apks) {
       const sizeMb = statSync(apk).size / (1024 * 1024);
-      console.log(`  - ${path.relative(ROOT_DIR, apk)}: ${sizeMb.toFixed(2)} MiB`);
-      if (sizeMb > 60) {
-        console.error(`[build-android] APK exceeds 60 MiB budget: ${apk} (${sizeMb.toFixed(2)} MiB)`);
+      const isUniversal = path.basename(apk).includes('universal');
+      const budgetMb = isUniversal ? 150 : 60;
+      console.log(`  - ${path.relative(ROOT_DIR, apk)}: ${sizeMb.toFixed(2)} MiB (budget <= ${budgetMb} MiB)`);
+      if (sizeMb > budgetMb) {
+        console.error(`[build-android] APK exceeds ${budgetMb} MiB budget: ${apk} (${sizeMb.toFixed(2)} MiB)`);
         process.exit(1);
       }
     }

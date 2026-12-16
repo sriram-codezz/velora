@@ -281,9 +281,15 @@ jobs:
           for apk in dist-release/android/*.apk; do
             size_bytes=$(stat -c%s "$apk")
             size_mb=$(awk "BEGIN {printf \"%.2f\", $size_bytes / (1024*1024)}")
-            echo "APK $(basename "$apk"): ${size_mb} MiB"
-            if [ "$size_bytes" -gt 62914560 ]; then
-              echo "ERROR: $apk exceeds 60 MiB limit!"
+            base=$(basename "$apk")
+            if [[ "$base" == *universal* ]]; then
+              max_bytes=157286400 # 150 MiB sanity ceiling (3 ABI .so libs each embed Tauri frontendDist)
+            else
+              max_bytes=62914560  # 60 MiB per-ABI APK budget
+            fi
+            echo "APK ${base}: ${size_mb} MiB (limit: $((max_bytes / 1048576)) MiB)"
+            if [ "$size_bytes" -gt "$max_bytes" ]; then
+              echo "ERROR: $apk exceeds $((max_bytes / 1048576)) MiB limit!"
               exit 1
             fi
           done

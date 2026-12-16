@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,7 +83,7 @@ async function main() {
   // Verify against @live-codes/clang-wasm pinned ASSET_RECEIPTS (excluding pruned objective-c/)
   const receiptsModPath = path.join(NODE_MODULES, '@live-codes', 'clang-wasm', 'src', 'asset-receipts.js');
   try {
-    const { ASSET_RECEIPTS } = await import(receiptsModPath);
+    const { ASSET_RECEIPTS } = await import(pathToFileURL(receiptsModPath).href);
     const filteredReceipts = {};
     for (const [assetRel, expected] of Object.entries(ASSET_RECEIPTS)) {
       if (assetRel.startsWith('objective-c/')) continue;

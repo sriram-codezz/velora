@@ -25,7 +25,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({
             <Palette size={17} />
             <div>
               <h3>Workspace Themes</h3>
-              <p>Classic studio palettes &amp; 5 animated aesthetic themes with bespoke cursor styles</p>
+              <p>Classic studio palettes &amp; 4 animated aesthetic themes with bespoke cursor styles</p>
             </div>
           </div>
           <button className="icon-btn-sm" onClick={onClose} aria-label="Close">

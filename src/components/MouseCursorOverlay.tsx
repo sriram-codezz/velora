@@ -208,46 +208,6 @@ function renderCursorRingSvg(variant: CursorVariant, dots: HalftoneDot[]) {
         </svg>
       );
 
-    case 'abyss-sonar':
-      return (
-        <svg viewBox="-50 -50 100 100" width="66" height="66">
-          <circle
-            cx="0"
-            cy="0"
-            r="36"
-            fill="none"
-            stroke="var(--cursor-primary)"
-            strokeOpacity="0.75"
-            strokeWidth="1.8"
-            strokeDasharray="28 10 8 10"
-            strokeLinecap="round"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="25"
-            fill="none"
-            stroke="var(--cursor-secondary, #3b82f6)"
-            strokeOpacity="0.85"
-            strokeWidth="2"
-            strokeDasharray="18 14"
-            strokeLinecap="round"
-          />
-          <circle
-            cx="0"
-            cy="-36"
-            r="3"
-            fill="var(--cursor-primary)"
-          />
-          <circle
-            cx="0"
-            cy="36"
-            r="2.2"
-            fill="var(--cursor-secondary, #3b82f6)"
-          />
-        </svg>
-      );
-
     case 'halftone-crescent':
     default:
       return (

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Command, FileCode2, Globe, LayoutPanelLeft, Palette, Play, Search, Sparkles, Wrench } from 'lucide-react';
+import { BookOpen, Command, FileCode2, Globe, LayoutPanelLeft, Maximize2, Palette, Play, Search, Sparkles, Wrench } from 'lucide-react';
 import { STUDIO_THEMES, ThemeId } from '../themes/themes';
 import { LANGUAGES, LanguageConfig } from '../data/languages';
 import { AiAssistMode, WorkspaceFile, WorkspaceMode } from '../types';
@@ -99,6 +99,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         hint: 'Layout',
         icon: <Command size={14} />,
         action: () => onSetMode('tri-pane'),
+      },
+      {
+        id: 'mode-focus',
+        group: 'Workspace Layout',
+        label: 'Focus Mode (Coding & I/O Only)',
+        hint: 'Esc to exit',
+        icon: <Maximize2 size={14} />,
+        action: () => onSetMode('editor-only'),
       },
     ];
 

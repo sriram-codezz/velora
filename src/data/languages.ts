@@ -666,9 +666,9 @@ print("Everything runs smoothly!")
     starterCode: `studio:
   name: velora
   themes:
-    - frost
+    - midnight
     - silk
-    - obsidian-dock
+    - emerald
   autocomplete: true
 `,
   },

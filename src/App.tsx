@@ -1461,46 +1461,46 @@ export function App() {
                   </div>
                 </div>
               )}
+
+              {/* Lower-Right Floating Theme & AI Buttons in Output Region (hidden in Focus mode) */}
+              {!isFocusMode && (
+                <div
+                  className="floating-output-dock"
+                  role="group"
+                  aria-label="Theme and AI Copilot quick actions"
+                >
+                  <button
+                    type="button"
+                    className={`floating-fab-btn theme-fab ${activeTheme.animated ? 'is-animated-theme' : ''}`}
+                    onClick={() => setThemeModalOpen(true)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      cycleTheme();
+                    }}
+                    title={`Themes: ${activeTheme.name} (Right-click to quick cycle)`}
+                    aria-label="Workspace Themes"
+                  >
+                    <Palette size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`floating-fab-btn ai-fab ${aiOpen ? 'is-active' : ''}`}
+                    onClick={() => setAiOpen((v) => !v)}
+                    title="AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
+                    aria-label="AI Copilot"
+                  >
+                    <Bot size={18} />
+                    {aiIssues.length > 0 ? (
+                      <span className="fab-issue-badge">{aiIssues.length}</span>
+                    ) : (
+                      <span className="fab-ready-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
-
-        {/* Bottom-Left Floating AI & Theme Buttons (hidden in Focus mode) */}
-        {!isFocusMode && (
-          <div
-            className="floating-bottom-left-dock"
-            role="group"
-            aria-label="AI Copilot and Theme quick actions"
-          >
-            <button
-              type="button"
-              className={`floating-fab-btn ai-fab ${aiOpen ? 'is-active' : ''}`}
-              onClick={() => setAiOpen((v) => !v)}
-              title="AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
-              aria-label="AI Copilot"
-            >
-              <Bot size={18} />
-              {aiIssues.length > 0 ? (
-                <span className="fab-issue-badge">{aiIssues.length}</span>
-              ) : (
-                <span className="fab-ready-dot" aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
-              className={`floating-fab-btn theme-fab ${activeTheme.animated ? 'is-animated-theme' : ''}`}
-              onClick={() => setThemeModalOpen(true)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                cycleTheme();
-              }}
-              title={`Themes: ${activeTheme.name} (Right-click to quick cycle)`}
-              aria-label="Workspace Themes"
-            >
-              <Palette size={18} />
-            </button>
-          </div>
-        )}
 
         {/* AI Copilot Side Drawer (hidden in Focus mode) */}
         <Suspense fallback={null}>

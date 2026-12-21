@@ -139,12 +139,12 @@ select {
   font-weight: 600;
 }
 
-/* Bottom-Left Floating AI & Theme Buttons */
-.floating-bottom-left-dock {
-  position: fixed;
-  left: 22px;
-  bottom: 46px;
-  z-index: 45;
+/* Lower-Right Floating Theme & AI Buttons in Output Region */
+.floating-output-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1183,6 +1183,7 @@ select {
 
 /* Right Pane */
 .workspace-right-pane {
+  position: relative;
   flex: 1;
   min-width: 220px;
   min-height: 0;
@@ -2407,9 +2408,9 @@ select {
     max-height: calc(100dvh - 68px);
   }
 
-  .floating-bottom-left-dock {
-    left: 14px;
-    bottom: 14px;
+  .floating-output-dock {
+    right: 12px;
+    bottom: 12px;
     gap: 8px;
   }
 

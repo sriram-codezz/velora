@@ -87,7 +87,7 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
     const text =
       ioMode === 'interactive'
         ? segments.map((s) => s.text).join('')
-        : [result?.stdout, result?.stderr].filter(Boolean).join('\n');
+        : [result?.compileWarnings, result?.stdout, result?.stderr].filter(Boolean).join('\n');
     if (!text) return;
     await navigator.clipboard.writeText(text).catch(() => {});
     setCopied(true);
@@ -444,13 +444,16 @@ export const IOPanel: React.FC<IOPanelProps> = memo(({
               )}
               {!isRunning && result && (
                 <div className="io-output-blocks">
+                  {result.compileWarnings && (
+                    <pre className="io-pre stderr">{result.compileWarnings}</pre>
+                  )}
                   {result.stdout && <pre className="io-pre stdout">{result.stdout}</pre>}
                   {result.stderr && (
                     <pre className={`io-pre stderr ${hasError ? 'is-error' : ''}`}>
                       {result.stderr}
                     </pre>
                   )}
-                  {!result.stdout && !result.stderr && (
+                  {!result.stdout && !result.stderr && !result.compileWarnings && (
                     <div className="io-empty-output">
                       Program finished with exit code {result.exitCode} (no output printed).
                     </div>

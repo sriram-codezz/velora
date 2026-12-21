@@ -37,3 +37,6 @@ Thumbs.db
 *.swo
 .vscode/
 .idea/
+
+# E2E harness bundle
+dist-e2e/

@@ -148,26 +148,122 @@ export class RunnerManager {
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Invalid JSON';
+        let errLine = 1;
+        const lineColMatch = /line\s+(\d+)/i.exec(msg);
+        const posMatch = /position\s+(\d+)/i.exec(msg);
+        if (lineColMatch) {
+          errLine = Math.max(1, Number(lineColMatch[1]));
+        } else if (posMatch) {
+          const offset = Math.min(req.code.length, Number(posMatch[1]));
+          errLine = req.code.slice(0, offset).split('\n').length;
+        } else {
+          // Modern V8 omits "at position N"; locate the exact line of the invalid token
+          const srcLines = req.code.split('\n');
+          const tokenMatch = /Unexpected token\s+['"]?([^\s'",]+)['"]?/i.exec(msg);
+          const badTok = tokenMatch?.[1];
+          for (let i = 0; i < srcLines.length; i++) {
+            const line = srcLines[i];
+            if (
+              /:\s*[,}\]]/.test(line) ||
+              /,\s*[}\]]/.test(line) ||
+              (badTok && badTok.length === 1 && /:\s*,/.test(line))
+            ) {
+              errLine = i + 1;
+              break;
+            }
+          }
+          if (errLine === 1) {
+            // General fallback: find first line where a colon has no valid JSON value after it
+            for (let i = 0; i < srcLines.length; i++) {
+              const trimmed = srcLines[i].trim();
+              if (!trimmed) continue;
+              if (/:\s*$/.test(trimmed) || /^[,}\]]/.test(trimmed)) {
+                errLine = i + 1;
+                break;
+              }
+            }
+          }
+        }
         return {
           stdout: '',
-          stderr: `${msg}\n`,
+          stderr: `${msg} (line ${errLine})\n`,
           exitCode: 1,
           durationMs: Math.round(performance.now() - startMs),
-          errorLines: [1],
+          errorLines: [errLine],
           backend: 'worker-js',
         };
       }
     }
 
     const lines = req.code.split('\n');
-    const badTabLine = lines.findIndex((l) => /^\t+/.test(l));
-    if (badTabLine !== -1) {
+    const errors: Array<{ line: number; msg: string }> = [];
+    const bracketStack: Array<{ ch: string; line: number }> = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const lineNum = i + 1;
+      const raw = lines[i];
+      if (/^\t+/.test(raw)) {
+        errors.push({
+          line: lineNum,
+          msg: `YAML syntax error on line ${lineNum}: tabs are not valid YAML indentation.`,
+        });
+      }
+      // Strip inline comment outside quotes and check balanced quotes/brackets
+      let inSingle = false;
+      let inDouble = false;
+      for (let j = 0; j < raw.length; j++) {
+        const ch = raw[j];
+        if (ch === '\\' && inDouble) {
+          j++;
+          continue;
+        }
+        if (ch === "'" && !inDouble) {
+          inSingle = !inSingle;
+          continue;
+        }
+        if (ch === '"' && !inSingle) {
+          inDouble = !inDouble;
+          continue;
+        }
+        if (inSingle || inDouble) continue;
+        if (ch === '#' && (j === 0 || /\s/.test(raw[j - 1]))) break;
+        if (ch === '[' || ch === '{') {
+          bracketStack.push({ ch, line: lineNum });
+        } else if (ch === ']' || ch === '}') {
+          const expected = ch === ']' ? '[' : '{';
+          const top = bracketStack[bracketStack.length - 1];
+          if (!top || top.ch !== expected) {
+            errors.push({
+              line: lineNum,
+              msg: `YAML syntax error on line ${lineNum}: unexpected closing '${ch}'.`,
+            });
+          } else {
+            bracketStack.pop();
+          }
+        }
+      }
+      if (inSingle || inDouble) {
+        errors.push({
+          line: lineNum,
+          msg: `YAML syntax error on line ${lineNum}: unterminated string literal.`,
+        });
+      }
+    }
+
+    for (const unclosed of bracketStack) {
+      errors.push({
+        line: unclosed.line,
+        msg: `YAML syntax error on line ${unclosed.line}: unclosed '${unclosed.ch}'.`,
+      });
+    }
+
+    if (errors.length > 0) {
       return {
         stdout: '',
-        stderr: `YAML indentation warning on line ${badTabLine + 1}: tabs are not valid YAML indentation.\n`,
+        stderr: `${errors.map((e) => e.msg).join('\n')}\n`,
         exitCode: 1,
         durationMs: Math.round(performance.now() - startMs),
-        errorLines: [badTabLine + 1],
+        errorLines: Array.from(new Set(errors.map((e) => e.line))),
         backend: 'worker-js',
       };
     }
@@ -326,6 +422,10 @@ export class RunnerManager {
       }
     }
     return [];
+  }
+
+  cancelBatch(runId: string): void {
+    this.wasmRunner.cancelRun(runId);
   }
 
   async dispose(): Promise<void> {

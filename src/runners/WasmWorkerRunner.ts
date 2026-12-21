@@ -53,6 +53,7 @@ export class WasmWorkerRunner implements LanguageRunner {
   private workers = new Map<WorkerKind, Worker>();
   private warmedKinds = new Set<WorkerKind>();
   private activeRunKind = new Map<string, WorkerKind>();
+  private activeBatchCancelers = new Map<string, () => void>();
 
   supports(languageId: string): boolean {
     return languageId.toLowerCase() in WORKER_LANG_MAP;
@@ -144,8 +145,22 @@ export class WasmWorkerRunner implements LanguageRunner {
         worker.removeEventListener('message', onMessage);
         worker.removeEventListener('error', onError);
         this.activeRunKind.delete(req.runId);
+        this.activeBatchCancelers.delete(req.runId);
         resolve(result);
       };
+
+      this.activeBatchCancelers.set(req.runId, () => {
+        this.terminateWorker(kind);
+        const stderr = stderrChunks.join('');
+        const stopMsg = 'Execution stopped by user.';
+        finish({
+          stdout: stdoutChunks.join(''),
+          stderr: stderr ? `${stderr.trimEnd()}\n${stopMsg}` : stopMsg,
+          exitCode: 130,
+          durationMs: Math.round(performance.now() - startMs),
+          backend: 'wasm',
+        });
+      });
 
       const timer = setTimeout(() => {
         this.terminateWorker(kind);
@@ -434,7 +449,20 @@ export class WasmWorkerRunner implements LanguageRunner {
     };
   }
 
+  cancelRun(runId: string): boolean {
+    const cancel = this.activeBatchCancelers.get(runId);
+    if (cancel) {
+      cancel();
+      return true;
+    }
+    return false;
+  }
+
   async dispose(): Promise<void> {
+    for (const cancel of Array.from(this.activeBatchCancelers.values())) {
+      cancel();
+    }
+    this.activeBatchCancelers.clear();
     for (const kind of Array.from(this.workers.keys())) {
       this.terminateWorker(kind);
     }

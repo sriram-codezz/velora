@@ -15,12 +15,15 @@ import {
   X,
 } from 'lucide-react';
 import { isTauriRuntime } from '../storage/workspaceFs';
+import { APP_VERSION, type UpdateDownloadProgress } from '../services/updater';
 
 export interface UpdateCheckStatus {
   available: boolean;
   latestVersion?: string;
+  currentVersion?: string;
   releaseUrl?: string;
   notes?: string;
+  installAvailable?: boolean;
   error?: string;
 }
 
@@ -39,6 +42,7 @@ interface SettingsModalProps {
   onToggleFollowSystemTheme: (follow: boolean) => void;
   onToggleAndroidUpdateCheck: (enabled: boolean) => void;
   onCheckUpdates?: () => Promise<UpdateCheckStatus>;
+  onInstallUpdate?: (onProgress?: (p: UpdateDownloadProgress) => void) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -57,12 +61,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleFollowSystemTheme,
   onToggleAndroidUpdateCheck,
   onCheckUpdates,
+  onInstallUpdate,
   onClose,
 }) => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
   const [updateResult, setUpdateResult] = useState<UpdateCheckStatus | null>(null);
 
   if (!open) return null;
+
+  const handleInstallUpdate = async () => {
+    if (!onInstallUpdate || installingUpdate) return;
+    setInstallingUpdate(true);
+    setDownloadPct(0);
+    let totalBytes = 0;
+    let downloadedBytes = 0;
+    try {
+      await onInstallUpdate((ev) => {
+        if (ev.event === 'Started') {
+          totalBytes = ev.contentLength ?? 0;
+          downloadedBytes = 0;
+          setDownloadPct(totalBytes > 0 ? 0 : null);
+        } else if (ev.event === 'Progress') {
+          downloadedBytes += ev.chunkLength ?? 0;
+          if (totalBytes > 0) {
+            setDownloadPct(Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)));
+          }
+        } else if (ev.event === 'Finished') {
+          setDownloadPct(100);
+        }
+      });
+    } catch (err) {
+      setUpdateResult({
+        available: true,
+        latestVersion: updateResult?.latestVersion,
+        releaseUrl: updateResult?.releaseUrl,
+        error: err instanceof Error ? err.message : 'Update installation failed.',
+      });
+      setInstallingUpdate(false);
+      setDownloadPct(null);
+    }
+  };
 
   const handleRunUpdateCheck = async () => {
     if (!onCheckUpdates || checkingUpdate) return;
@@ -127,7 +167,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </div>
-            <span className="runtime-pill ok">v1.0.0</span>
+            <span className="runtime-pill ok">v{APP_VERSION}</span>
           </div>
 
           {/* Editor Section */}
@@ -287,6 +327,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ) : updateResult.available ? (
                       <div className="update-avail-row">
                         <span>New version v{updateResult.latestVersion} is available!</span>
+                        {updateResult.installAvailable && onInstallUpdate && (
+                          <button
+                            type="button"
+                            className="text-chip-btn ai-fix-apply"
+                            disabled={installingUpdate}
+                            onClick={() => void handleInstallUpdate()}
+                          >
+                            <span>
+                              {installingUpdate
+                                ? downloadPct !== null
+                                  ? `Downloading ${downloadPct}%...`
+                                  : 'Installing...'
+                                : 'Install & Relaunch'}
+                            </span>
+                          </button>
+                        )}
                         {updateResult.releaseUrl && (
                           <button
                             type="button"
@@ -301,7 +357,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ) : (
                       <span className="update-ok-row">
                         <CheckCircle2 size={13} />
-                        <span>You are running the latest version (v1.0.0).</span>
+                        <span>
+                          You are running the latest version (v
+                          {updateResult.currentVersion || APP_VERSION}).
+                        </span>
                       </span>
                     )}
                   </div>

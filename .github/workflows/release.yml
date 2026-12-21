@@ -144,8 +144,10 @@ jobs:
           cp packaging/linux/com.sriram.velora.desktop arch-build/
           cp packaging/linux/com.sriram.velora.metainfo.xml arch-build/
           cp -r packaging/linux/icons arch-build/
-          APPIMAGE_PATH=$(ls dist-release/linux-x64/*.AppImage | head -n 1)
-          cp "$APPIMAGE_PATH" "arch-build/Velora_${VELORA_VERSION}_amd64.AppImage"
+          PKG_VER=$(node -p "require('./package.json').version")
+          sed -i "s/^pkgver=.*/pkgver=${PKG_VER}/" arch-build/PKGBUILD
+          APPIMAGE_PATH=$(ls dist-release/linux-x64/Velora*.AppImage | head -n 1)
+          cp "$APPIMAGE_PATH" "arch-build/Velora_${PKG_VER}_amd64.AppImage"
           docker run --rm -v "$PWD/arch-build:/work" -w /work archlinux:latest bash -lc '
             set -euo pipefail
             pacman -Syu --noconfirm base-devel namcap fuse2

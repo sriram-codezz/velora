@@ -1,6 +1,6 @@
 {
   "name": "velora",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,9 @@
     "build:android": "node scripts/build-android.mjs",
     "build:all": "node scripts/build-all.mjs",
     "test": "vitest run",
-    "prepare:wasm": "node scripts/prepare-wasm-assets.mjs"
+    "prepare:wasm": "node scripts/prepare-wasm-assets.mjs",
+    "e2e": "node scripts/e2e-runtime.mjs",
+    "bump:version": "node scripts/bump-version.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -67,6 +69,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
+    "playwright-core": "^1.49.1",
     "typescript": "^5.7.3",
     "vite": "^6.0.11",
     "vitest": "^3.2.7"

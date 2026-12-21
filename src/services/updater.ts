@@ -2,10 +2,30 @@ import type { Update } from '@tauri-apps/plugin-updater';
 import type { UpdateCheckStatus } from '../components/SettingsModal';
 import { isTauriRuntime } from '../storage/workspaceFs';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION =
+  typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim() ? __APP_VERSION__.trim() : '1.0.0';
 export const GITHUB_LATEST_RELEASE_API =
   'https://api.github.com/repos/sriram-codezz/velora/releases/latest';
 export const GITHUB_RELEASES_PAGE = 'https://github.com/sriram-codezz/velora/releases/latest';
+
+let cachedRuntimeVersion: string | null = null;
+
+export async function getCurrentAppVersion(): Promise<string> {
+  if (cachedRuntimeVersion) return cachedRuntimeVersion;
+  if (isTauriRuntime()) {
+    try {
+      const { getVersion } = await import('@tauri-apps/api/app');
+      const v = await getVersion();
+      if (v && v.trim()) {
+        cachedRuntimeVersion = v.trim();
+        return cachedRuntimeVersion;
+      }
+    } catch {
+      // Fallback to build-time APP_VERSION
+    }
+  }
+  return APP_VERSION;
+}
 
 export interface UpdateCheckResult extends UpdateCheckStatus {
   flatpakManaged?: boolean;
@@ -128,42 +148,59 @@ async function releasePendingDesktopUpdate(): Promise<void> {
   }
 }
 
-async function checkDesktopTauriUpdater(): Promise<UpdateCheckResult> {
+async function checkDesktopTauriUpdater(explicit: boolean): Promise<UpdateCheckResult> {
+  const currentVersion = await getCurrentAppVersion();
   const flatpak = await isFlatpakDesktop();
   if (flatpak) {
     return {
       available: false,
       flatpakManaged: true,
-      currentVersion: APP_VERSION,
+      currentVersion,
       source: 'flatpak',
       notes: 'Updates are managed by Flatpak / Flathub.',
     };
   }
 
-  const { check } = await import('@tauri-apps/plugin-updater');
-  const update = await check();
-  if (!update) {
+  try {
+    const { check } = await import('@tauri-apps/plugin-updater');
+    const update = await check();
+    if (!update) {
+      await releasePendingDesktopUpdate();
+      // On unsigned / package-manager desktop builds where latest.json has no signed entry yet,
+      // fall back to GitHub Releases check when the user explicitly clicked "Check for New Version".
+      if (explicit) {
+        return checkGitHubLatestRelease().catch(() => ({
+          available: false,
+          currentVersion,
+          source: 'tauri-updater' as const,
+        }));
+      }
+      return {
+        available: false,
+        currentVersion,
+        source: 'tauri-updater',
+      };
+    }
+
     await releasePendingDesktopUpdate();
+    pendingDesktopUpdate = update;
+
     return {
-      available: false,
-      currentVersion: APP_VERSION,
+      available: true,
+      latestVersion: update.version.replace(/^v/i, ''),
+      currentVersion: update.currentVersion || currentVersion,
+      releaseUrl: GITHUB_RELEASES_PAGE,
+      notes: update.body,
+      date: update.date,
+      installAvailable: true,
       source: 'tauri-updater',
     };
+  } catch (err) {
+    if (explicit) {
+      return checkGitHubLatestRelease();
+    }
+    throw err;
   }
-
-  await releasePendingDesktopUpdate();
-  pendingDesktopUpdate = update;
-
-  return {
-    available: true,
-    latestVersion: update.version.replace(/^v/i, ''),
-    currentVersion: update.currentVersion || APP_VERSION,
-    releaseUrl: GITHUB_RELEASES_PAGE,
-    notes: update.body,
-    date: update.date,
-    installAvailable: true,
-    source: 'tauri-updater',
-  };
 }
 
 interface GitHubReleaseResponse {
@@ -175,6 +212,7 @@ interface GitHubReleaseResponse {
 }
 
 async function checkGitHubLatestRelease(): Promise<UpdateCheckResult> {
+  const currentVersion = await getCurrentAppVersion();
   const response = await fetch(GITHUB_LATEST_RELEASE_API, {
     method: 'GET',
     headers: {
@@ -191,19 +229,19 @@ async function checkGitHubLatestRelease(): Promise<UpdateCheckResult> {
   if (!tag) {
     return {
       available: false,
-      currentVersion: APP_VERSION,
+      currentVersion,
       releaseUrl: data.html_url || GITHUB_RELEASES_PAGE,
       source: 'github-releases',
     };
   }
 
   const latestVersion = tag.replace(/^v/i, '');
-  const isNewer = compareSemver(latestVersion, APP_VERSION) > 0;
+  const isNewer = compareSemver(latestVersion, currentVersion) > 0;
 
   return {
     available: isNewer,
     latestVersion,
-    currentVersion: APP_VERSION,
+    currentVersion,
     releaseUrl: data.html_url || GITHUB_RELEASES_PAGE,
     notes: data.body,
     installAvailable: false,
@@ -226,13 +264,14 @@ export async function checkForUpdates(
   const isAndroid = await isAndroidRuntime();
 
   if (tauri && !isAndroid) {
-    return checkDesktopTauriUpdater();
+    return checkDesktopTauriUpdater(explicit);
   }
 
   if (!explicit && !androidUpdateCheckEnabled) {
+    const currentVersion = await getCurrentAppVersion();
     return {
       available: false,
-      currentVersion: APP_VERSION,
+      currentVersion,
       source: 'disabled',
     };
   }

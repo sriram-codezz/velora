@@ -190,16 +190,55 @@ self.onmessage = async (event: MessageEvent<WorkerRunRequest>) => {
       // Non-fatal if nested dir didn't exist
     }
 
-    const globals = pyodide.toPy({ __name__: '__main__', __file__: safeFile });
+    const globals = pyodide.toPy({
+      __name__: '__main__',
+      __file__: safeFile,
+      __velora_src__: req.code,
+      __velora_file__: safeFile,
+      __velora_exit_code__: 0,
+    });
     let exitCode = 0;
 
+    // Run synchronously via compile()+exec() when there is no top-level await so SystemExit
+    // is caught cleanly without triggering an unhandled Pyodide webloop exception.
+    const hasTopLevelAwait = /^\s*await\b/m.test(req.code);
+    const runnerSnippet = `
+import sys as _velora_sys
+try:
+    _velora_code = compile(__velora_src__, __velora_file__, 'exec')
+    exec(_velora_code, globals(), globals())
+except SystemExit as _velora_se:
+    _c = _velora_se.code
+    if _c is None:
+        __velora_exit_code__ = 0
+    elif isinstance(_c, int):
+        __velora_exit_code__ = _c
+    else:
+        _velora_sys.stderr.write(str(_c) + "\\n")
+        __velora_exit_code__ = 1
+`;
+
     try {
-      const result = await pyodide.runPythonAsync(req.code, {
-        globals,
-        filename: safeFile,
-      });
-      if (result && typeof (result as PyodideProxy).destroy === 'function') {
-        (result as PyodideProxy).destroy!();
+      if (hasTopLevelAwait) {
+        const result = await pyodide.runPythonAsync(req.code, {
+          globals,
+          filename: safeFile,
+        });
+        if (result && typeof (result as PyodideProxy).destroy === 'function') {
+          (result as PyodideProxy).destroy!();
+        }
+      } else {
+        const result = await pyodide.runPythonAsync(runnerSnippet, {
+          globals,
+          filename: '<velora-runner>',
+        });
+        if (result && typeof (result as PyodideProxy).destroy === 'function') {
+          (result as PyodideProxy).destroy!();
+        }
+        const capturedCode = Number((globals as { get?: (k: string) => unknown }).get?.('__velora_exit_code__') ?? 0);
+        if (Number.isFinite(capturedCode)) {
+          exitCode = capturedCode;
+        }
       }
     } catch (err) {
       if (pendingAwait) {

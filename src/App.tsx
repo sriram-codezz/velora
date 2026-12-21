@@ -166,6 +166,7 @@ export function App() {
   const [browserRefreshToken, setBrowserRefreshToken] = useState(0);
 
   const activeSessionRef = useRef<RunnerSession | null>(null);
+  const activeRunIdRef = useRef<string | null>(null);
   const storageHydratedRef = useRef(false);
 
   const [predictionEnabled, setPredictionEnabled] = useState(true);
@@ -535,17 +536,50 @@ export function App() {
 
   const appendSegment = useCallback((kind: TerminalSegment['kind'], text: string) => {
     if (!text) return;
-    setTerminalSegments((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        kind,
-        text,
-      },
-    ]);
+    const MAX_TERMINAL_CHARS = 512 * 1024;
+    setTerminalSegments((prev) => {
+      let next: TerminalSegment[];
+      const last = prev[prev.length - 1];
+      if (last && last.kind === kind) {
+        next = [...prev.slice(0, -1), { ...last, text: last.text + text }];
+      } else {
+        next = [
+          ...prev,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind,
+            text,
+          },
+        ];
+      }
+      // Keep terminal memory & DOM bounded for very large outputs
+      let total = 0;
+      for (const s of next) total += s.text.length;
+      if (total > MAX_TERMINAL_CHARS) {
+        let excess = total - MAX_TERMINAL_CHARS;
+        const trimmed: TerminalSegment[] = [];
+        for (const s of next) {
+          if (excess <= 0) {
+            trimmed.push(s);
+          } else if (s.text.length <= excess) {
+            excess -= s.text.length;
+          } else {
+            trimmed.push({ ...s, text: `…[earlier output truncated]\n${s.text.slice(excess)}` });
+            excess = 0;
+          }
+        }
+        return trimmed;
+      }
+      return next;
+    });
   }, []);
 
   const closeActiveStream = useCallback(async () => {
+    const prevRunId = activeRunIdRef.current;
+    activeRunIdRef.current = null;
+    if (prevRunId) {
+      runnerManager.cancelBatch(prevRunId);
+    }
     const session = activeSessionRef.current;
     if (session) {
       activeSessionRef.current = null;
@@ -650,6 +684,10 @@ export function App() {
   );
 
   const handleStopExecution = useCallback(() => {
+    const runId = activeRunIdRef.current;
+    if (runId) {
+      runnerManager.cancelBatch(runId);
+    }
     const session = activeSessionRef.current;
     if (session) {
       void session.stop().catch(() => {});
@@ -695,6 +733,7 @@ export function App() {
     setExecutionResult(null);
 
     const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    activeRunIdRef.current = runId;
 
     if (ioMode === 'split') {
       setIsRunning(true);
@@ -707,9 +746,11 @@ export function App() {
           stdin: currentStdin,
           interactive: false,
         });
+        if (activeRunIdRef.current !== runId) return;
         setExecutionResult(res);
         recordRunHistory(res);
       } catch (err) {
+        if (activeRunIdRef.current !== runId) return;
         setExecutionResult({
           stdout: '',
           stderr: err instanceof Error ? err.message : 'Execution failed.',
@@ -717,7 +758,10 @@ export function App() {
           durationMs: 0,
         });
       } finally {
-        setIsRunning(false);
+        if (activeRunIdRef.current === runId) {
+          activeRunIdRef.current = null;
+          setIsRunning(false);
+        }
       }
       return;
     }
@@ -733,10 +777,11 @@ export function App() {
           languageId: activeFile.languageId,
           filename: activeFile.name,
           code: activeFile.content,
-          stdin: currentStdin,
+          stdin: '', // Interactive terminal reads live user input instead of hidden split-mode defaultStdin
           interactive: true,
         },
         (ev: RunnerEvent) => {
+          if (activeRunIdRef.current !== runId) return;
           if (ev.type === 'status') {
             appendSegment('status', `${ev.text}\n`);
           } else if (ev.type === 'stdout') {
@@ -749,6 +794,9 @@ export function App() {
             }
           } else if (ev.type === 'exit') {
             const res = ev.result;
+            if (res.compileWarnings) {
+              appendSegment('status', `\n${res.compileWarnings}\n`);
+            }
             const banner = res.timedOut
               ? '\n=== Execution Timed Out ===\n'
               : res.exitCode === 0
@@ -758,13 +806,19 @@ export function App() {
             setExecutionResult(res);
             setIsRunning(false);
             activeSessionRef.current = null;
+            activeRunIdRef.current = null;
             recordRunHistory(res);
           }
         }
       );
 
-      activeSessionRef.current = session;
+      if (activeRunIdRef.current === runId) {
+        activeSessionRef.current = session;
+      } else {
+        void session.stop().catch(() => {});
+      }
     } catch (err) {
+      if (activeRunIdRef.current !== runId) return;
       const msg = err instanceof Error ? err.message : 'Execution failed.';
       appendSegment('error', `${msg}\n`);
       setExecutionResult({
@@ -773,6 +827,7 @@ export function App() {
         exitCode: 1,
         durationMs: 0,
       });
+      activeRunIdRef.current = null;
       setIsRunning(false);
     }
   }, [
@@ -2051,6 +2106,7 @@ export function App() {
                 androidUpdateCheckEnabled,
               })
             }
+            onInstallUpdate={(onProgress) => installUpdateAndRelaunch(onProgress)}
             onClose={() => setSettingsOpen(false)}
           />
         )}

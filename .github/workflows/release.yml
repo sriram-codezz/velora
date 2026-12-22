@@ -313,7 +313,7 @@ jobs:
           path: dist-release/android/*
 
   publish-release:
-    name: Assemble latest.json, SHA256SUMS & Draft Release
+    name: Assemble latest.json, SHA256SUMS & Publish Release
     runs-on: ubuntu-latest
     needs:
       - build-windows
@@ -380,14 +380,14 @@ jobs:
               f.write("\n")
           EOF
 
-      - name: Create Draft GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          draft: false
           generate_release_notes: true
           name: Velora ${{ github.ref_name }}
           files: |
             release-assets/*
           body: |
-            Draft release for Velora (`com.sriram.velora`).
-            Includes `latest.json` (Tauri updater manifest) and `SHA256SUMS.txt`.
+            Release for Velora (`com.sriram.velora`).
+            Includes signed Android APKs, desktop installers, `latest.json` (Tauri updater manifest), and `SHA256SUMS.txt`.

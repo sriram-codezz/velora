@@ -60,8 +60,8 @@ select {
 }
 
 /* UI Chrome Non-Selectable Hardening; preserve selection in editor, terminal & inputs */
-.studio-sidebar,
-.studio-icon-rail,
+.workspace-popup-card,
+.editor-region-header,
 .studio-topbar,
 .editor-tabs-bar,
 .editor-statusbar,
@@ -94,11 +94,13 @@ input {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
+  contain: strict;
   transition: opacity 0.4s ease;
 }
 
 .studio-outer-frame.is-animated-theme .theme-ambient-layer {
   opacity: 1;
+  will-change: transform;
 }
 
 .studio-window {
@@ -116,71 +118,141 @@ input {
   transition: background 0.3s ease, border-color 0.3s ease;
 }
 
-/* Leftmost Icon Rail (Ref 3 Obsidian Dock) */
-.studio-icon-rail {
-  width: 52px;
-  flex-shrink: 0;
-  background: var(--rail-bg);
-  border-right: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px 0;
-  gap: 14px;
+/* Workspace Popup (replaces docked left sidebar) */
+.workspace-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(15, 23, 42, 0.42);
+  animation: popup-fade-in 0.16s ease forwards;
 }
 
-.rail-brand {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 6px 14px rgba(124, 58, 237, 0.28);
+@keyframes popup-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.rail-icons {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-}
-
-.rail-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.rail-btn:hover {
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-}
-
-.rail-btn.active {
-  background: #141124;
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(20, 17, 36, 0.2);
-}
-
-/* Sidebar */
-.studio-sidebar {
-  width: 236px;
-  flex-shrink: 0;
+.workspace-popup-card {
+  position: fixed;
+  top: calc(58px + max(var(--sat, 0px), env(safe-area-inset-top, 0px)));
+  left: calc(16px + max(var(--sal, 0px), env(safe-area-inset-left, 0px)));
+  width: min(296px, calc(100vw - 32px));
+  max-height: calc(
+    100dvh - 78px - max(var(--sat, 0px), env(safe-area-inset-top, 0px)) -
+      max(var(--sab, 0px), env(safe-area-inset-bottom, 0px))
+  );
+  z-index: 70;
   background: var(--sidebar-bg);
-  border-right: 1px solid var(--border-color);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34);
   display: flex;
   flex-direction: column;
   padding: 14px 12px;
   gap: 10px;
   color: var(--sidebar-text);
-  transition: background 0.25s ease;
+  overflow: hidden;
+  animation: workspace-popup-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes workspace-popup-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, -8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.topbar-chip.workspace-popup-trigger {
+  gap: 6px;
+  padding: 5px 10px;
+  font-weight: 600;
+}
+
+/* Lower-Right Floating Theme & AI Buttons in Output Region */
+.floating-output-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.floating-fab-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 40%, var(--border-strong));
+  background: color-mix(in srgb, var(--surface-bg) 94%, var(--accent-soft));
+  color: var(--text-primary);
+  contain: layout style paint;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.14s ease,
+    background 0.14s ease, box-shadow 0.16s ease, color 0.14s ease;
+}
+
+.floating-fab-btn.ai-fab {
+  color: var(--accent-soft-text);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 18%, var(--surface-bg)) 0%,
+    var(--accent-soft) 100%
+  );
+}
+
+.floating-fab-btn:hover {
+  transform: translateY(-2px) scale(1.07);
+  border-color: var(--accent);
+  box-shadow: 0 14px 30px var(--cursor-glow);
+}
+
+.floating-fab-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+  box-shadow: 0 12px 28px var(--cursor-glow);
+}
+
+.fab-ready-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 2px var(--surface-bg);
+}
+
+.fab-issue-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
 }
 
 .sidebar-header {
@@ -431,11 +503,6 @@ input {
   transition: all 0.16s ease;
 }
 
-.studio-outer-frame[data-theme='obsidian-dock'] .sidebar-search-btn {
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-}
-
 .sidebar-search-btn:hover {
   border-color: var(--border-strong);
   color: var(--sidebar-text);
@@ -588,11 +655,6 @@ input {
   border-radius: 12px;
   background: var(--sidebar-hover-bg);
   border: 1px solid var(--border-color);
-}
-
-.studio-outer-frame[data-theme='obsidian-dock'] .runtime-card {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .runtime-card-row {
@@ -966,6 +1028,77 @@ input {
   box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
 }
 
+.editor-region-header {
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--surface-elevated);
+  gap: 8px;
+  min-width: 0;
+}
+
+.editor-region-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.editor-region-filename {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editor-region-lang {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.editor-region-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.focus-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-bg);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.focus-exit-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.workspace-split.is-focus-mode {
+  padding: 8px;
+}
+
 .editor-pane-container {
   flex: 1;
   min-height: 0;
@@ -997,10 +1130,6 @@ input {
 }
 
 .mobile-code-keys {
-  display: none;
-}
-
-.mobile-sidebar-backdrop {
   display: none;
 }
 
@@ -1103,6 +1232,7 @@ input {
 
 /* Right Pane */
 .workspace-right-pane {
+  position: relative;
   flex: 1;
   min-width: 220px;
   min-height: 0;
@@ -1835,8 +1965,7 @@ input {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(6px);
+  background: rgba(15, 23, 42, 0.44);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -1991,12 +2120,6 @@ input {
   background: linear-gradient(135deg, #120c08, #3d1d08, #2b1218, #120c08) !important;
   background-size: 240% 240% !important;
   animation: preview-flow 5.5s ease infinite;
-}
-
-.theme-option-card[data-preview-theme='ocean-abyss'] .theme-preview-canvas {
-  background: linear-gradient(135deg, #041022, #093556, #062840, #041022) !important;
-  background-size: 240% 240% !important;
-  animation: preview-flow 6s ease infinite;
 }
 
 @keyframes preview-flow {
@@ -2282,9 +2405,6 @@ input {
 }
 
 @media (max-width: 1220px) {
-  .studio-sidebar {
-    width: 204px;
-  }
   .traffic-lights,
   .breadcrumb,
   .io-lang-chip {
@@ -2299,10 +2419,7 @@ input {
   .studio-window {
     border-radius: 0;
   }
-  .studio-sidebar {
-    width: 184px;
-  }
-  .topbar-chip:not(.ai-cta-chip):not(.theme-cta-chip) span:not(.chip-dot) {
+  .topbar-chip:not(.ai-cta-chip):not(.theme-cta-chip):not(.workspace-popup-trigger) span:not(.chip-dot) {
     display: none;
   }
 }
@@ -2335,29 +2452,26 @@ input {
     border: none;
   }
 
-  .studio-icon-rail {
-    display: none;
+  .workspace-popup-card {
+    top: calc(52px + max(var(--sat, 0px), env(safe-area-inset-top, 0px)));
+    left: calc(10px + max(var(--sal, 0px), env(safe-area-inset-left, 0px)));
+    width: min(300px, calc(100vw - 20px));
+    max-height: calc(
+      100dvh - 68px - max(var(--sat, 0px), env(safe-area-inset-top, 0px)) -
+        max(var(--sab, 0px), env(safe-area-inset-bottom, 0px))
+    );
   }
 
-  .mobile-sidebar-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 65;
-    background: rgba(15, 23, 42, 0.48);
-    backdrop-filter: blur(3px);
+  .floating-output-dock {
+    right: 12px;
+    bottom: 12px;
+    gap: 8px;
   }
 
-  .studio-sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 70;
-    width: min(84vw, 290px);
-    height: 100dvh;
-    padding-top: calc(14px + max(var(--sat, 0px), env(safe-area-inset-top, 0px)));
-    padding-bottom: calc(14px + max(var(--sab, 0px), env(safe-area-inset-bottom, 0px)));
-    padding-left: calc(12px + max(var(--sal, 0px), env(safe-area-inset-left, 0px)));
-    box-shadow: 18px 0 42px rgba(15, 23, 42, 0.34);
+  .floating-fab-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
   }
 
   /* >= 48dp touch targets across mobile interactive controls */
@@ -2653,6 +2767,7 @@ input {
   pointer-events: none;
   z-index: 9999;
   overflow: hidden;
+  contain: strict;
 }
 
 .cursor-aura-overlay {
@@ -2664,8 +2779,10 @@ input {
   border-radius: 999px;
   background: radial-gradient(circle, var(--cursor-glow) 0%, transparent 70%);
   opacity: 0;
-  will-change: transform, opacity;
-  transition: opacity 0.2s ease;
+  will-change: transform;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transition: opacity 0.14s ease;
   pointer-events: none;
 }
 
@@ -2678,10 +2795,11 @@ input {
   display: grid;
   place-items: center;
   opacity: 0;
-  will-change: transform, opacity;
-  transition: opacity 0.16s ease;
+  will-change: transform;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transition: opacity 0.12s ease;
   pointer-events: none;
-  filter: drop-shadow(0 0 6px var(--cursor-glow));
 }
 
 .cursor-center-dot {
@@ -2692,10 +2810,12 @@ input {
   height: 6px;
   border-radius: 999px;
   background: var(--cursor-center);
-  box-shadow: 0 0 0 1.5px var(--surface-bg), 0 0 10px var(--cursor-glow);
+  box-shadow: 0 0 0 1.5px var(--surface-bg), 0 0 8px var(--cursor-glow);
   opacity: 0;
-  will-change: transform, opacity;
-  transition: opacity 0.14s ease, background 0.2s ease;
+  will-change: transform;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transition: opacity 0.1s ease;
   pointer-events: none;
 }
 
@@ -2733,12 +2853,11 @@ button,
 .sidebar-file-item,
 .editor-tab {
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.18s ease;
-  will-change: transform;
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.16s ease;
 }
 
 .rail-btn:hover:not(:disabled),
@@ -2810,15 +2929,12 @@ select:focus-visible {
 @keyframes aurora-drift {
   0% {
     transform: translate3d(-3%, -2%, 0) rotate(-2deg) scale(1);
-    filter: hue-rotate(0deg);
   }
   50% {
     transform: translate3d(3%, 2%, 0) rotate(2deg) scale(1.06);
-    filter: hue-rotate(14deg);
   }
   100% {
     transform: translate3d(-2%, 3%, 0) rotate(-1deg) scale(1.03);
-    filter: hue-rotate(-10deg);
   }
 }
 
@@ -2862,7 +2978,7 @@ select:focus-visible {
 }
 
 .studio-outer-frame[data-theme='cyber-neon'] .studio-window {
-  animation: cyber-border-pulse 5s ease-in-out infinite;
+  box-shadow: 0 28px 85px -12px rgba(255, 42, 133, 0.25), 0 0 0 1px rgba(0, 245, 212, 0.28);
 }
 
 .studio-outer-frame[data-theme='cyber-neon'] .studio-main {
@@ -2874,19 +2990,10 @@ select:focus-visible {
 
 @keyframes cyber-grid-scroll {
   0% {
-    background-position: 0 0, 0 0, 0 0, 0 0;
+    transform: translate3d(0, 0, 0);
   }
   100% {
-    background-position: 0 46px, 46px 0, 0 0, 0 0;
-  }
-}
-
-@keyframes cyber-border-pulse {
-  0%, 100% {
-    box-shadow: 0 28px 85px -12px rgba(255, 42, 133, 0.25), 0 0 0 1px rgba(0, 245, 212, 0.24);
-  }
-  50% {
-    box-shadow: 0 28px 90px -10px rgba(0, 245, 212, 0.28), 0 0 0 1px rgba(255, 42, 133, 0.36);
+    transform: translate3d(46px, 46px, 0);
   }
 }
 
@@ -2912,34 +3019,6 @@ select:focus-visible {
   }
   100% {
     transform: translate3d(2.5%, -2%, 0) scale(1.07);
-  }
-}
-
-/* 5. Bioluminescent Abyss */
-.studio-outer-frame[data-theme='ocean-abyss'] .theme-ambient-layer {
-  background:
-    radial-gradient(ellipse 65% 48% at 22% 28%, rgba(34, 211, 238, 0.25), transparent 66%),
-    radial-gradient(ellipse 60% 52% at 78% 74%, rgba(59, 130, 246, 0.28), transparent 66%),
-    radial-gradient(ellipse 55% 45% at 55% 15%, rgba(45, 212, 191, 0.18), transparent 65%);
-  animation: abyss-caustics 15s ease-in-out infinite alternate;
-}
-
-.studio-outer-frame[data-theme='ocean-abyss'] .studio-main {
-  background:
-    radial-gradient(circle at 82% 18%, rgba(34, 211, 238, 0.09), transparent 46%),
-    radial-gradient(circle at 18% 82%, rgba(59, 130, 246, 0.1), transparent 48%),
-    #030e1e;
-}
-
-@keyframes abyss-caustics {
-  0% {
-    transform: translate3d(-2%, -2%, 0) rotate(0deg) scale(1);
-  }
-  50% {
-    transform: translate3d(2%, 1.5%, 0) rotate(2deg) scale(1.06);
-  }
-  100% {
-    transform: translate3d(-1%, 2.5%, 0) rotate(-1.5deg) scale(1.03);
   }
 }
 
@@ -4232,8 +4311,16 @@ select:focus-visible {
     border: none;
   }
 
-  .studio-icon-rail {
-    display: none;
+  .floating-output-dock {
+    right: 12px;
+    bottom: 12px;
+    gap: 8px;
+  }
+
+  .floating-fab-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
   }
 
   .studio-topbar {

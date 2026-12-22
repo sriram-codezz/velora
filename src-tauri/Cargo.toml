@@ -1,6 +1,6 @@
 [package]
 name = "velora"
-version = "1.0.1"
+version = "1.0.2"
 description = "Velora — 100% offline-first cross-platform IDE"
 authors = ["Sriram Kumar"]
 license = "MIT"

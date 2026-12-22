@@ -260,7 +260,7 @@ describe('Storage Isolation & Schema Migrations (R1 / AC4)', () => {
         updatedAt: now,
       },
     ]);
-    await veloraMetaDb.setSetting('themeId', 'obsidian-dock');
+    await veloraMetaDb.setSetting('themeId', 'midnight');
     await veloraMetaDb.addRunHistory({
       id: 'run-keep',
       workspaceId: 'default',
@@ -300,7 +300,7 @@ describe('Storage Isolation & Schema Migrations (R1 / AC4)', () => {
     const tabs = await veloraMetaDb.listOpenTabs('default');
     expect(tabs).toHaveLength(1);
     expect(tabs[0].filePath).toBe('main.c');
-    expect(await veloraMetaDb.getSetting('themeId')).toBe('obsidian-dock');
+    expect(await veloraMetaDb.getSetting('themeId')).toBe('midnight');
     const runs = await veloraMetaDb.listRunHistory('default');
     expect(runs).toHaveLength(1);
     expect(runs[0].id).toBe('run-keep');

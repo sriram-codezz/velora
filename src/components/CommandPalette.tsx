@@ -5,6 +5,7 @@ import {
   FileCode2,
   Globe,
   LayoutPanelLeft,
+  Maximize2,
   Palette,
   Play,
   Search,
@@ -125,6 +126,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         hint: 'Layout',
         icon: <Command size={14} />,
         action: () => onSetMode('tri-pane'),
+      },
+      {
+        id: 'mode-focus',
+        group: 'Workspace Layout',
+        label: 'Focus Mode (Coding & I/O Only)',
+        hint: 'Esc to exit',
+        icon: <Maximize2 size={14} />,
+        action: () => onSetMode('editor-only'),
       },
     ];
 

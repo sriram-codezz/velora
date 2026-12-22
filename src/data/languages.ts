@@ -691,10 +691,9 @@ print("Everything runs smoothly offline!")
     starterCode: `studio:
   name: Velora
   themes:
-    - frost
-    - silk
-    - obsidian-dock
     - midnight
+    - silk
+    - emerald
   offline: true
   autocomplete: true
 `,

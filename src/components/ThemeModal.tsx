@@ -29,7 +29,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({
             <Palette size={17} />
             <div>
               <h3>Workspace Themes</h3>
-              <p>Classic studio palettes &amp; 5 animated aesthetic themes with bespoke cursor styles</p>
+              <p>Classic studio palettes &amp; 4 animated aesthetic themes with bespoke cursor styles</p>
             </div>
           </div>
           <button className="icon-btn-sm" onClick={onClose} aria-label="Close">
@@ -43,7 +43,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({
             <div>
               <div className="theme-system-title">Follow OS Light / Dark</div>
               <div className="theme-system-sub">
-                Automatically switches between Midnight Studio (dark) and Frost Glass (light)
+                Automatically switches between Midnight Studio (dark) and Warm Silk (light)
               </div>
             </div>
           </div>

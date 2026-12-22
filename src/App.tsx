@@ -9,13 +9,12 @@ import {
   Columns,
   LayoutGrid,
   Maximize2,
-  PanelLeft,
+  Minimize2,
   Trash2,
   Eraser,
   Download,
   FileCode2,
   FolderOpen,
-  Terminal,
   Cpu,
   CheckCircle2,
   AlertTriangle,
@@ -25,6 +24,7 @@ import {
   Bot,
   MousePointerClick,
   Settings,
+  X,
 } from 'lucide-react';
 import { DEFAULT_FILES } from './data/defaultWorkspace';
 import {
@@ -119,7 +119,10 @@ export function App() {
   const [openTabIds, setOpenTabIds] = useState<string[]>(() => DEFAULT_FILES.map((f) => f.id));
 
   const [followSystemTheme, setFollowSystemTheme] = useState<boolean>(true);
-  const [themeId, setThemeId] = useState<ThemeId>(() => resolveSystemThemeId());
+  const [themeId, setThemeId] = useState<ThemeId>(() => {
+    const resolved = resolveSystemThemeId();
+    return STUDIO_THEMES.some((t) => t.id === resolved) ? resolved : 'midnight';
+  });
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false
@@ -151,7 +154,7 @@ export function App() {
   }, []);
 
   const [mode, setMode] = useState<WorkspaceMode>('split-io');
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => !isMobileOrTouchViewport());
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [splitPercent, setSplitPercent] = useState(52);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
@@ -167,6 +170,7 @@ export function App() {
 
   const activeSessionRef = useRef<RunnerSession | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
+  const pendingStdinRef = useRef<string[]>([]);
   const storageHydratedRef = useRef(false);
 
   const [predictionEnabled, setPredictionEnabled] = useState(true);
@@ -235,10 +239,13 @@ export function App() {
           setFollowSystemTheme(false);
           if (STUDIO_THEMES.some((t) => t.id === settings.themeId)) {
             setThemeId(settings.themeId as ThemeId);
+          } else {
+            setThemeId('midnight');
           }
         } else {
           setFollowSystemTheme(true);
-          setThemeId(resolveSystemThemeId());
+          const resolved = resolveSystemThemeId();
+          setThemeId(STUDIO_THEMES.some((t) => t.id === resolved) ? resolved : 'midnight');
         }
 
         if (settings.fontSize) {
@@ -361,14 +368,15 @@ export function App() {
   // Sync OS Light/Dark theme changes when Follow System is enabled
   useEffect(() => {
     if (!followSystemTheme) return;
-    setThemeId(resolveSystemThemeId());
+    const syncTheme = () => {
+      const resolved = resolveSystemThemeId();
+      setThemeId(STUDIO_THEMES.some((t) => t.id === resolved) ? resolved : 'midnight');
+    };
+    syncTheme();
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      setThemeId(resolveSystemThemeId());
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    mq.addEventListener('change', syncTheme);
+    return () => mq.removeEventListener('change', syncTheme);
   }, [followSystemTheme]);
 
   // Apply CSS variables to :root cleanly on theme change & persist theme preference
@@ -457,7 +465,7 @@ export function App() {
     const onContextMenu = (e: MouseEvent) => {
       const target = e.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('.theme-cta-chip')) return;
+      if (target.closest('.theme-cta-chip, .theme-fab')) return;
       if (
         target.closest(
           '.cm-editor, textarea, input, .programiz-terminal, .io-pre, .ai-assistant-bubble'
@@ -509,17 +517,12 @@ export function App() {
     }
   }, [onboarded]);
 
-  const handleSelectFile = useCallback(
-    (id: string) => {
-      void workspaceFs.flushAll();
-      setActiveFileId(id);
-      setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      if (isMobileViewport) {
-        setSidebarOpen(false);
-      }
-    },
-    [isMobileViewport]
-  );
+  const handleSelectFile = useCallback((id: string) => {
+    void workspaceFs.flushAll();
+    setActiveFileId(id);
+    setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setSidebarOpen(false);
+  }, []);
 
   const handleUpdateContent = useCallback(
     (newContent: string) => {
@@ -577,6 +580,7 @@ export function App() {
   const closeActiveStream = useCallback(async () => {
     const prevRunId = activeRunIdRef.current;
     activeRunIdRef.current = null;
+    pendingStdinRef.current = [];
     if (prevRunId) {
       runnerManager.cancelBatch(prevRunId);
     }
@@ -677,7 +681,12 @@ export function App() {
     async (data: string) => {
       appendSegment('input', data);
       const session = activeSessionRef.current;
-      if (!session) return;
+      if (!session) {
+        if (activeRunIdRef.current) {
+          pendingStdinRef.current.push(data);
+        }
+        return;
+      }
       await session.writeStdin(data).catch(() => {});
     },
     [appendSegment]
@@ -725,7 +734,7 @@ export function App() {
       return;
     }
 
-    if (mode === 'editor-only' || mode === 'browser') {
+    if (mode === 'browser') {
       setMode('split-io');
     }
 
@@ -814,7 +823,15 @@ export function App() {
 
       if (activeRunIdRef.current === runId) {
         activeSessionRef.current = session;
+        if (pendingStdinRef.current.length > 0) {
+          const queued = pendingStdinRef.current.splice(0);
+          for (const chunk of queued) {
+            if (activeRunIdRef.current !== runId) break;
+            await session.writeStdin(chunk).catch(() => {});
+          }
+        }
       } else {
+        pendingStdinRef.current = [];
         void session.stop().catch(() => {});
       }
     } catch (err) {
@@ -975,6 +992,22 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (sidebarOpen) {
+          setSidebarOpen(false);
+        } else if (
+          mode === 'editor-only' &&
+          !paletteOpen &&
+          !themeModalOpen &&
+          !langModalOpen &&
+          !welcomeModalOpen &&
+          !settingsOpen
+        ) {
+          setMode('split-io');
+        }
+        return;
+      }
+
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
 
@@ -984,10 +1017,14 @@ export function App() {
         setPaletteOpen((v) => !v);
       } else if (e.shiftKey && key === 'a') {
         e.preventDefault();
-        setAiOpen((v) => !v);
+        if (mode !== 'editor-only') {
+          setAiOpen((v) => !v);
+        }
       } else if (!e.shiftKey && key === 'b') {
         e.preventDefault();
-        setSidebarOpen((v) => !v);
+        if (mode !== 'editor-only') {
+          setSidebarOpen((v) => !v);
+        }
       } else if (e.shiftKey && key === 'b') {
         e.preventDefault();
         setMode((m) => (m === 'browser' ? 'split-io' : 'browser'));
@@ -1004,7 +1041,18 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRun, handleCloseTab, activeFileId]);
+  }, [
+    handleRun,
+    handleCloseTab,
+    activeFileId,
+    langModalOpen,
+    mode,
+    paletteOpen,
+    settingsOpen,
+    sidebarOpen,
+    themeModalOpen,
+    welcomeModalOpen,
+  ]);
 
   // Android Edge-to-Edge Insets + Hardware / Gesture Back Button Handler Stack
   useEffect(() => {
@@ -1057,7 +1105,7 @@ export function App() {
     });
 
     const unregSidebar = registerBackHandler('mobile-sidebar', () => {
-      if ((isMobileViewport || isLandscapePhone) && sidebarOpen) {
+      if (sidebarOpen) {
         setSidebarOpen(false);
         return true;
       }
@@ -1207,22 +1255,35 @@ export function App() {
     setIsDraggingSplit(true);
     const rect = el.getBoundingClientRect();
     const vertical = isMobileViewport && !isLandscapePhone;
+    let rafId = 0;
+    let nextPct = splitPercent;
 
     const onMove = (ev: PointerEvent) => {
       const pct = vertical
         ? ((ev.clientY - rect.top) / rect.height) * 100
         : ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPercent(Math.min(76, Math.max(24, pct)));
+      nextPct = Math.min(76, Math.max(24, pct));
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          setSplitPercent(nextPct);
+        });
+      }
     };
 
     const onUp = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      setSplitPercent(nextPct);
       setIsDraggingSplit(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   };
@@ -1259,8 +1320,7 @@ export function App() {
     setJumpToLineRequest({ line, token: Date.now() });
   }, []);
 
-  const showDualRail = activeTheme.vars['--has-dual-rail'] === '1';
-  const showRightPane = mode !== 'editor-only';
+  const isFocusMode = mode === 'editor-only';
   const runtimeInfo = runtimes[activeFile.languageId];
   const isRunnable =
     activeLanguage.previewInBrowser ||
@@ -1272,565 +1332,474 @@ export function App() {
   );
   const isTouchPane = isMobileViewport || isLandscapePhone;
 
+  useEffect(() => {
+    if (isFocusMode) {
+      setSidebarOpen(false);
+      setAiOpen(false);
+    }
+  }, [isFocusMode]);
+
   return (
     <div
-      className={`studio-outer-frame ${activeTheme.animated ? 'is-animated-theme' : ''}`}
+      className={`studio-outer-frame ${activeTheme.animated ? 'is-animated-theme' : ''} ${isFocusMode ? 'is-focus-mode' : ''}`}
       data-theme={themeId}
     >
       <div className="theme-ambient-layer" aria-hidden="true" />
       <div className="studio-window">
-        {/* Optional Leftmost Icon Rail */}
-        {showDualRail && (
-          <aside className="studio-icon-rail" aria-label="Quick Rail">
-            <div
-              className="rail-brand clickable-brand"
-              title="Velora — Click to replay Founder intro"
-              onClick={() => setSplashOpen(true)}
-            >
-              <StudioLogo size={34} variant="app-icon" />
-            </div>
-            <div className="rail-icons">
-              <button
-                className={`rail-btn ${sidebarOpen ? 'active' : ''}`}
-                onClick={() => setSidebarOpen((v) => !v)}
-                title="Toggle Explorer (Ctrl+B)"
-              >
-                <FolderOpen size={17} />
-              </button>
-              <button
-                className={`rail-btn ${mode === 'split-io' ? 'active' : ''}`}
-                onClick={() => setMode('split-io')}
-                title="Side-by-Side I/O"
-              >
-                <Terminal size={17} />
-              </button>
-              <button
-                className={`rail-btn ${mode === 'browser' ? 'active' : ''}`}
-                onClick={() => setMode('browser')}
-                title="Built-in Browser"
-              >
-                <Globe size={17} />
-              </button>
-              <button
-                className="rail-btn"
-                onClick={() => setLangModalOpen(true)}
-                title="All Languages"
-              >
-                <Cpu size={17} />
-              </button>
-              <button
-                className={`rail-btn rail-ai-btn ${aiOpen ? 'active' : ''}`}
-                onClick={() => setAiOpen((v) => !v)}
-                title="Offline AI Copilot (Ctrl+Shift+A)"
-              >
-                <Bot size={17} />
-              </button>
-            </div>
-            <div className="rail-bottom">
-              <button
-                className="rail-btn rail-theme-btn"
-                onClick={() => setThemeModalOpen(true)}
-                title="Themes & Cursor Studio (10 Themes)"
-              >
-                <Palette size={17} />
-              </button>
-              <button
-                className="rail-btn"
-                onClick={() => setSettingsOpen(true)}
-                title="Velora Settings"
-              >
-                <Settings size={17} />
-              </button>
-            </div>
-          </aside>
-        )}
-
-        {/* Mobile Sidebar Backdrop */}
-        {isTouchPane && sidebarOpen && (
+        {/* Workspace Popup (replaces docked left sidebar) */}
+        {!isFocusMode && sidebarOpen && (
           <div
-            className="mobile-sidebar-backdrop"
+            className="workspace-popup-backdrop"
             onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
-          />
-        )}
-
-        {/* Primary Sidebar */}
-        {sidebarOpen && (
-          <aside className="studio-sidebar">
-            <div className="sidebar-header">
-              <div
-                className="brand-lockup clickable-brand"
-                onClick={() => setSplashOpen(true)}
-                title="Velora — Click to replay Founder intro"
-              >
-                <span className="brand-badge">
-                  <StudioLogo size={30} variant="circle" />
-                </span>
-                <div className="brand-text-col">
-                  <div className="brand-name">Velora</div>
-                  <div className="brand-sub">Run any language. Anywhere.</div>
-                </div>
-              </div>
-              <button
-                className="icon-btn-sm sidebar-collapse-btn"
-                onClick={() => setSidebarOpen(false)}
-                title="Hide Sidebar (Ctrl+B)"
-              >
-                <PanelLeft size={15} />
-              </button>
-            </div>
-
-            <button
-              className="sidebar-search-btn"
-              onClick={() => setPaletteOpen(true)}
+          >
+            <aside
+              className="workspace-popup-card"
+              role="dialog"
+              aria-label="Workspace Explorer"
+              onClick={(e) => e.stopPropagation()}
             >
-              <span className="search-left">
-                <Search size={13} />
-                <span>Quick Switch...</span>
-              </span>
-              <kbd>⌘K</kbd>
-            </button>
-
-            <div className="sidebar-section-label">
-              <span>Workspace Files</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                {isTauriRuntime() && (
-                  <button
-                    className="icon-btn-xs"
-                    onClick={() => void handleOpenExternalFolder()}
-                    title="Open Folder on Disk"
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                )}
-                <button
-                  className="icon-btn-xs"
-                  onClick={() => setCreatingFile(true)}
-                  title="New File"
+              <div className="sidebar-header">
+                <div
+                  className="brand-lockup clickable-brand"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setSplashOpen(true);
+                  }}
+                  title="Velora — Click to replay Founder intro"
                 >
-                  <Plus size={13} />
+                  <span className="brand-badge">
+                    <StudioLogo size={30} variant="circle" />
+                  </span>
+                  <div className="brand-text-col">
+                    <div className="brand-name">Velora</div>
+                    <div className="brand-sub">Run any language. Anywhere.</div>
+                  </div>
+                </div>
+                <button
+                  className="icon-btn-sm sidebar-collapse-btn"
+                  onClick={() => setSidebarOpen(false)}
+                  title="Close Workspace Popup (Esc / Ctrl+B)"
+                  aria-label="Close Workspace Popup"
+                >
+                  <X size={15} />
                 </button>
               </div>
-            </div>
 
-            {creatingFile && (
-              <form
-                className="new-file-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleCreateFile(newFilename);
+              <button
+                className="sidebar-search-btn"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  setPaletteOpen(true);
                 }}
               >
-                <input
-                  type="text"
-                  value={newFilename}
-                  onChange={(e) => setNewFilename(e.target.value)}
-                  placeholder="e.g. app.py, index.html, solve.cpp"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setCreatingFile(false);
-                      setNewFilename('');
-                    }
-                  }}
-                />
-              </form>
-            )}
+                <span className="search-left">
+                  <Search size={13} />
+                  <span>Quick Switch...</span>
+                </span>
+                <kbd>⌘K</kbd>
+              </button>
 
-            <div className="sidebar-file-list">
-              {files.map((file) => {
-                const lang = getLanguageById(file.languageId);
-                const isActive = file.id === activeFile.id;
-                const isRenaming = renamingFileId === file.id;
-
-                return (
-                  <div
-                    key={file.id}
-                    className={`sidebar-file-item ${isActive ? 'active' : ''}`}
-                    onClick={() => handleSelectFile(file.id)}
+              <div className="sidebar-section-label">
+                <span>Workspace Files</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {isTauriRuntime() && (
+                    <button
+                      className="icon-btn-xs"
+                      onClick={() => void handleOpenExternalFolder()}
+                      title="Open Folder on Disk"
+                    >
+                      <FolderOpen size={12} />
+                    </button>
+                  )}
+                  <button
+                    className="icon-btn-xs"
+                    onClick={() => setCreatingFile(true)}
+                    title="New File"
                   >
-                    <span
-                      className="file-lang-dot"
-                      style={{ background: lang.color }}
-                    />
-                    {isRenaming ? (
-                      <input
-                        className="rename-input"
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        autoFocus
-                        onClick={(e) => e.stopPropagation()}
-                        onBlur={() => handleRenameSubmit(file.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleRenameSubmit(file.id);
-                          if (e.key === 'Escape') setRenamingFileId(null);
-                        }}
-                      />
-                    ) : (
-                      <span className="file-item-name">{file.name}</span>
-                    )}
-
-                    <div className="file-item-actions" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        className="icon-btn-xs"
-                        title="Rename"
-                        onClick={() => {
-                          setRenamingFileId(file.id);
-                          setRenameDraft(file.name);
-                        }}
-                      >
-                        <Edit3 size={11} />
-                      </button>
-                      {files.length > 1 && (
-                        <button
-                          className="icon-btn-xs"
-                          title="Delete"
-                          onClick={() => handleDeleteFile(file.id)}
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="sidebar-section-label">
-              <span>Studio Controls</span>
-            </div>
-
-            <div className="sidebar-menu-group">
-              <button
-                className="sidebar-nav-pill"
-                onClick={() => {
-                  setWelcomeModalOpen(true);
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-              >
-                <Plus size={14} />
-                <span>New Language Workspace</span>
-              </button>
-              <button
-                className="sidebar-nav-pill"
-                onClick={() => {
-                  setLangModalOpen(true);
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-              >
-                <Cpu size={14} />
-                <span>All Languages ({LANGUAGES.length})</span>
-              </button>
-              <button
-                className="sidebar-nav-pill theme-sidebar-pill"
-                onClick={() => {
-                  setThemeModalOpen(true);
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-                title="Browse 10 Themes & Animated Cursors"
-              >
-                <Palette size={14} />
-                <span className="sidebar-pill-label">
-                  Theme: {followSystemTheme ? `Auto (${activeTheme.name})` : activeTheme.name}
-                </span>
-                <span className="theme-swatches-mini" aria-hidden="true">
-                  {activeTheme.previewSwatches.map((hex, i) => (
-                    <span key={i} className="swatch-dot-mini" style={{ background: hex }} />
-                  ))}
-                </span>
-              </button>
-              <button
-                className="sidebar-nav-pill"
-                onClick={() => {
-                  setMode('browser');
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-              >
-                <Globe size={14} />
-                <span>Built-in HTML Browser</span>
-              </button>
-              <button
-                className={`sidebar-nav-pill ai-sidebar-pill ${aiOpen ? 'is-ai-active' : ''}`}
-                onClick={() => {
-                  setAiOpen((v) => !v);
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-                title="Open Offline AI Copilot (Ctrl+Shift+A)"
-              >
-                <Bot size={14} />
-                <span className="sidebar-pill-label">Offline AI Copilot</span>
-                <span className="sidebar-ai-tag">
-                  {aiIssues.length > 0 ? `${aiIssues.length} err` : 'AI'}
-                </span>
-              </button>
-              <button
-                className="sidebar-nav-pill"
-                onClick={() => {
-                  setSettingsOpen(true);
-                  if (isTouchPane) setSidebarOpen(false);
-                }}
-              >
-                <Settings size={14} />
-                <span>Settings</span>
-              </button>
-            </div>
-
-            <div className="sidebar-footer">
-              <div className="runtime-card">
-                <div className="runtime-card-row">
-                  <span className="runtime-label">Active Runtime</span>
-                  <span className={`runtime-pill ${isRunnable ? 'ok' : 'muted'}`}>
-                    {activeLanguage.previewInBrowser
-                      ? 'Live Browser'
-                      : isRunnable
-                      ? 'Ready'
-                      : 'Syntax'}
-                  </span>
-                </div>
-                <div className="runtime-version">
-                  {backendLabel || `${activeLanguage.name} Editor`}
+                    <Plus size={13} />
+                  </button>
                 </div>
               </div>
-              <SocialLinksBar variant="sidebar" />
-            </div>
-          </aside>
+
+              {creatingFile && (
+                <form
+                  className="new-file-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCreateFile(newFilename);
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={newFilename}
+                    onChange={(e) => setNewFilename(e.target.value)}
+                    placeholder="e.g. app.py, index.html, solve.cpp"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setCreatingFile(false);
+                        setNewFilename('');
+                      }
+                    }}
+                  />
+                </form>
+              )}
+
+              <div className="sidebar-file-list">
+                {files.map((file) => {
+                  const lang = getLanguageById(file.languageId);
+                  const isActive = file.id === activeFile.id;
+                  const isRenaming = renamingFileId === file.id;
+
+                  return (
+                    <div
+                      key={file.id}
+                      className={`sidebar-file-item ${isActive ? 'active' : ''}`}
+                      onClick={() => handleSelectFile(file.id)}
+                    >
+                      <span
+                        className="file-lang-dot"
+                        style={{ background: lang.color }}
+                      />
+                      {isRenaming ? (
+                        <input
+                          className="rename-input"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          autoFocus
+                          onClick={(e) => e.stopPropagation()}
+                          onBlur={() => handleRenameSubmit(file.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleRenameSubmit(file.id);
+                            if (e.key === 'Escape') setRenamingFileId(null);
+                          }}
+                        />
+                      ) : (
+                        <span className="file-item-name">{file.name}</span>
+                      )}
+
+                      <div className="file-item-actions" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          className="icon-btn-xs"
+                          title="Rename"
+                          onClick={() => {
+                            setRenamingFileId(file.id);
+                            setRenameDraft(file.name);
+                          }}
+                        >
+                          <Edit3 size={11} />
+                        </button>
+                        {files.length > 1 && (
+                          <button
+                            className="icon-btn-xs"
+                            title="Delete"
+                            onClick={() => handleDeleteFile(file.id)}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="sidebar-section-label">
+                <span>Studio Controls</span>
+              </div>
+
+              <div className="sidebar-menu-group">
+                <button
+                  className="sidebar-nav-pill"
+                  onClick={() => {
+                    setWelcomeModalOpen(true);
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <Plus size={14} />
+                  <span>New Language Workspace</span>
+                </button>
+                <button
+                  className="sidebar-nav-pill"
+                  onClick={() => {
+                    setLangModalOpen(true);
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <Cpu size={14} />
+                  <span>All Languages ({LANGUAGES.length})</span>
+                </button>
+                <button
+                  className="sidebar-nav-pill"
+                  onClick={() => {
+                    setMode('browser');
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <Globe size={14} />
+                  <span>Built-in HTML Browser</span>
+                </button>
+                <button
+                  className="sidebar-nav-pill"
+                  onClick={() => {
+                    setSettingsOpen(true);
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <Settings size={14} />
+                  <span>Settings</span>
+                </button>
+              </div>
+
+              <div className="sidebar-footer">
+                <div className="runtime-card">
+                  <div className="runtime-card-row">
+                    <span className="runtime-label">Active Runtime</span>
+                    <span className={`runtime-pill ${isRunnable ? 'ok' : 'muted'}`}>
+                      {activeLanguage.previewInBrowser
+                        ? 'Live Browser'
+                        : isRunnable
+                        ? 'Ready'
+                        : 'Syntax'}
+                    </span>
+                  </div>
+                  <div className="runtime-version">
+                    {backendLabel || `${activeLanguage.name} Editor`}
+                  </div>
+                </div>
+                <SocialLinksBar variant="sidebar" />
+              </div>
+            </aside>
+          </div>
         )}
 
         {/* Main Content Canvas */}
         <div className="studio-main">
-          {/* Top Bar */}
-          <header className="studio-topbar">
-            <div className="topbar-left">
-              <div className="traffic-lights" aria-hidden="true">
-                <span className="tl red" />
-                <span className="tl yellow" />
-                <span className="tl green" />
+          {/* Top Bar (hidden in Focus mode) */}
+          {!isFocusMode && (
+            <header className="studio-topbar">
+              <div className="topbar-left">
+                <div className="traffic-lights" aria-hidden="true">
+                  <span className="tl red" />
+                  <span className="tl yellow" />
+                  <span className="tl green" />
+                </div>
+
+                <button
+                  className={`topbar-chip workspace-popup-trigger ${sidebarOpen ? 'is-on' : ''}`}
+                  onClick={() => setSidebarOpen((v) => !v)}
+                  title="Open Workspace Files & Controls Popup (Ctrl+B)"
+                >
+                  <FolderOpen size={14} />
+                  <span>Files</span>
+                </button>
+
+                <div
+                  className="topbar-brand-mini clickable-brand"
+                  title="Velora — Click to replay Founder intro"
+                  onClick={() => setSplashOpen(true)}
+                >
+                  <StudioLogo size={22} variant="circle" />
+                  <span>Velora</span>
+                </div>
+
+                <div className="breadcrumb">
+                  <span className="crumb-root">Workspace</span>
+                  <span className="crumb-sep">/</span>
+                  <span className="crumb-file">{activeFile.name}</span>
+                </div>
+                <SocialLinksBar variant="topbar" />
               </div>
 
-              {!sidebarOpen && (
-                <>
-                  <button
-                    className="icon-btn-sm"
-                    onClick={() => setSidebarOpen(true)}
-                    title="Show Sidebar (Ctrl+B)"
-                    aria-label="Show Sidebar"
-                  >
-                    <PanelLeft size={15} />
-                  </button>
-                  <div
-                    className="topbar-brand-mini clickable-brand"
-                    title="Velora — Click to replay Founder intro"
-                    onClick={() => setSplashOpen(true)}
-                  >
-                    <StudioLogo size={22} variant="circle" />
-                    <span>Velora</span>
-                  </div>
-                </>
-              )}
-
-              <div className="breadcrumb">
-                <span className="crumb-root">Workspace</span>
-                <span className="crumb-sep">/</span>
-                <span className="crumb-file">{activeFile.name}</span>
+              {/* Center Segmented View Switcher */}
+              <div className="segmented-switcher" role="tablist" aria-label="Workspace Layout">
+                <button
+                  className={`seg-btn ${mode === 'split-io' ? 'active' : ''}`}
+                  onClick={() => setMode('split-io')}
+                  title="Code + Side-by-Side Input/Output"
+                >
+                  <Columns size={13} />
+                  <span>Code + I/O</span>
+                </button>
+                <button
+                  className={`seg-btn ${mode === 'browser' ? 'active' : ''}`}
+                  onClick={() => setMode('browser')}
+                  title="Code + Built-in HTML Browser"
+                >
+                  <Globe size={13} />
+                  <span>Browser</span>
+                </button>
+                <button
+                  className={`seg-btn ${mode === 'tri-pane' ? 'active' : ''}`}
+                  onClick={() => setMode('tri-pane')}
+                  title="3-Way View: Editor + I/O + Browser"
+                >
+                  <LayoutGrid size={13} />
+                  <span>3-Way</span>
+                </button>
+                <button
+                  className={`seg-btn ${isFocusMode ? 'active' : ''}`}
+                  onClick={() => setMode('editor-only')}
+                  title="Focus Mode: Coding & I/O Only"
+                >
+                  <Maximize2 size={13} />
+                  <span>Focus</span>
+                </button>
               </div>
-              <SocialLinksBar variant="topbar" />
-            </div>
 
-            {/* Center Segmented View Switcher */}
-            <div className="segmented-switcher" role="tablist" aria-label="Workspace Layout">
-              <button
-                className={`seg-btn ${mode === 'split-io' ? 'active' : ''}`}
-                onClick={() => setMode('split-io')}
-                title="Code + Side-by-Side Input/Output"
-              >
-                <Columns size={13} />
-                <span>Code + I/O</span>
-              </button>
-              <button
-                className={`seg-btn ${mode === 'browser' ? 'active' : ''}`}
-                onClick={() => setMode('browser')}
-                title="Code + Built-in HTML Browser"
-              >
-                <Globe size={13} />
-                <span>Browser</span>
-              </button>
-              <button
-                className={`seg-btn ${mode === 'tri-pane' ? 'active' : ''}`}
-                onClick={() => setMode('tri-pane')}
-                title="3-Way View: Editor + I/O + Browser"
-              >
-                <LayoutGrid size={13} />
-                <span>3-Way</span>
-              </button>
-              <button
-                className={`seg-btn ${mode === 'editor-only' ? 'active' : ''}`}
-                onClick={() => setMode('editor-only')}
-                title="Full-width Editor"
-              >
-                <Maximize2 size={13} />
-                <span>Focus</span>
-              </button>
-            </div>
+              {/* Right Quick Controls */}
+              <div className="topbar-right">
+                <button
+                  className="topbar-chip"
+                  onClick={() => setLangModalOpen(true)}
+                  title="Choose Programming Language"
+                >
+                  <span
+                    className="chip-dot"
+                    style={{ background: activeLanguage.color }}
+                  />
+                  <span>{activeLanguage.name}</span>
+                </button>
 
-            {/* Right Quick Controls */}
-            <div className="topbar-right">
-              <button
-                className="topbar-chip"
-                onClick={() => setLangModalOpen(true)}
-                title="Choose Programming Language"
-              >
-                <span
-                  className="chip-dot"
-                  style={{ background: activeLanguage.color }}
-                />
-                <span>{activeLanguage.name}</span>
-              </button>
+                <button
+                  className={`topbar-chip ${predictionEnabled ? 'is-on' : ''}`}
+                  onClick={() => setPredictionEnabled((v) => !v)}
+                  title="Toggle Smart Syntax Prediction & Inline Ghost Completions"
+                >
+                  <Sparkles size={13} />
+                  <span>Predict {predictionEnabled ? 'On' : 'Off'}</span>
+                </button>
 
-              <button
-                className={`topbar-chip ${predictionEnabled ? 'is-on' : ''}`}
-                onClick={() => setPredictionEnabled((v) => !v)}
-                title="Toggle Smart Syntax Prediction & Inline Ghost Completions"
-              >
-                <Sparkles size={13} />
-                <span>Predict {predictionEnabled ? 'On' : 'Off'}</span>
-              </button>
+                <button
+                  className="icon-btn-sm"
+                  onClick={() => setSettingsOpen(true)}
+                  title="Settings"
+                  aria-label="Settings"
+                >
+                  <Settings size={15} />
+                </button>
 
-              <button
-                className={`topbar-chip ai-cta-chip ${aiOpen ? 'is-on' : ''}`}
-                onClick={() => setAiOpen((v) => !v)}
-                title="Offline AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
-              >
-                <Bot size={14} />
-                <span className="cta-label">AI Assist</span>
-                {aiIssues.length > 0 ? (
-                  <span className="ai-issue-dot">{aiIssues.length}</span>
-                ) : (
-                  <span className="ai-ready-dot" aria-hidden="true" />
-                )}
-              </button>
+                <button
+                  className="primary-run-cta"
+                  onClick={() => void handleRun()}
+                  disabled={isRunning}
+                  title="Run or Preview (Ctrl+Enter)"
+                >
+                  <Play size={13} fill="currentColor" />
+                  <span>
+                    {activeLanguage.previewInBrowser
+                      ? 'Preview'
+                      : isRunning
+                      ? 'Running...'
+                      : 'Run'}
+                  </span>
+                </button>
+              </div>
+            </header>
+          )}
 
-              <button
-                className={`topbar-chip theme-cta-chip ${activeTheme.animated ? 'is-animated-theme' : ''}`}
-                onClick={() => setThemeModalOpen(true)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  cycleTheme();
-                }}
-                title="Open Theme & Cursor Gallery (Right-click to quick cycle)"
-              >
-                <Palette size={14} />
-                <span className="cta-label">Themes</span>
-                <span className="theme-swatches-mini" aria-hidden="true">
-                  {activeTheme.previewSwatches.map((hex, i) => (
-                    <span key={i} className="swatch-dot-mini" style={{ background: hex }} />
-                  ))}
-                </span>
-              </button>
-
-              <button
-                className="icon-btn-sm"
-                onClick={() => setSettingsOpen(true)}
-                title="Settings"
-                aria-label="Settings"
-              >
-                <Settings size={15} />
-              </button>
-
-              <button
-                className="primary-run-cta"
-                onClick={() => void handleRun()}
-                disabled={isRunning}
-                title="Run or Preview (Ctrl+Enter)"
-              >
-                <Play size={13} fill="currentColor" />
-                <span>
-                  {activeLanguage.previewInBrowser
-                    ? 'Preview'
-                    : isRunning
-                    ? 'Running...'
-                    : 'Run'}
-                </span>
-              </button>
-            </div>
-          </header>
-
-          {/* Open File Tabs Strip */}
-          <div className="editor-tabs-bar">
-            <div className="tabs-scroll">
-              {openTabIds.map((tid) => {
-                const f = files.find((item) => item.id === tid);
-                if (!f) return null;
-                const lang = getLanguageById(f.languageId);
-                const active = f.id === activeFile.id;
-                return (
-                  <div
-                    key={f.id}
-                    className={`editor-tab ${active ? 'active' : ''}`}
-                    onClick={() => handleSelectFile(f.id)}
-                  >
-                    <span
-                      className="tab-lang-tag"
-                      style={{ color: lang.color }}
+          {/* Open File Tabs Strip (hidden in Focus mode) */}
+          {!isFocusMode && (
+            <div className="editor-tabs-bar">
+              <div className="tabs-scroll">
+                {openTabIds.map((tid) => {
+                  const f = files.find((item) => item.id === tid);
+                  if (!f) return null;
+                  const lang = getLanguageById(f.languageId);
+                  const active = f.id === activeFile.id;
+                  return (
+                    <div
+                      key={f.id}
+                      className={`editor-tab ${active ? 'active' : ''}`}
+                      onClick={() => handleSelectFile(f.id)}
                     >
-                      {lang.shortLabel}
-                    </span>
-                    <span className="tab-title">{f.name}</span>
-                    {openTabIds.length > 1 && (
-                      <button
-                        className="tab-close"
-                        onClick={(e) => handleCloseTab(f.id, e)}
-                        aria-label={`Close ${f.name}`}
+                      <span
+                        className="tab-lang-tag"
+                        style={{ color: lang.color }}
                       >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-              <button
-                className="tab-add-btn"
-                onClick={() => setLangModalOpen(true)}
-                title="New file from 27 languages"
-              >
-                <Plus size={14} />
-              </button>
+                        {lang.shortLabel}
+                      </span>
+                      <span className="tab-title">{f.name}</span>
+                      {openTabIds.length > 1 && (
+                        <button
+                          className="tab-close"
+                          onClick={(e) => handleCloseTab(f.id, e)}
+                          aria-label={`Close ${f.name}`}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                <button
+                  className="tab-add-btn"
+                  onClick={() => setLangModalOpen(true)}
+                  title="New file from 27 languages"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
             </div>
-
-            <div className="tabs-right-tools">
-              <button
-                className="clear-workspace-btn"
-                onClick={handleClearWorkspace}
-                title={`Clear workspace & insert basic ${activeLanguage.name} syntax`}
-              >
-                <Eraser size={13} />
-                <span>Clear</span>
-              </button>
-              <button
-                className="icon-btn-sm"
-                onClick={() => void handleDownloadActive()}
-                title={`Export ${activeFile.name}`}
-              >
-                <Download size={13} />
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* Main Split Workspace */}
           <div
             ref={workspaceRef}
-            className={`workspace-split ${isDraggingSplit ? 'is-dragging' : ''}`}
+            className={`workspace-split ${isDraggingSplit ? 'is-dragging' : ''} ${isFocusMode ? 'is-focus-mode' : ''}`}
           >
             {/* CodeMirror 6 Editor Card */}
             <div
               className="workspace-editor-card"
               style={
-                showRightPane
-                  ? isMobileViewport && !isLandscapePhone
-                    ? { height: `${splitPercent}%` }
-                    : { width: `${splitPercent}%` }
-                  : { width: '100%', height: '100%' }
+                isMobileViewport && !isLandscapePhone
+                  ? { height: `${splitPercent}%` }
+                  : { width: `${splitPercent}%` }
               }
             >
+              {/* Coding Region Top Header with Clear button */}
+              <div className="editor-region-header">
+                <div className="editor-region-left">
+                  <span
+                    className="file-lang-dot"
+                    style={{ background: activeLanguage.color }}
+                  />
+                  <span className="editor-region-filename">{activeFile.name}</span>
+                  <span className="editor-region-lang">{activeLanguage.name}</span>
+                </div>
+
+                <div className="editor-region-actions">
+                  <button
+                    className="clear-workspace-btn"
+                    onClick={handleClearWorkspace}
+                    title={`Clear workspace & insert basic ${activeLanguage.name} syntax`}
+                  >
+                    <Eraser size={13} />
+                    <span>Clear</span>
+                  </button>
+                  {!isFocusMode && (
+                    <button
+                      className="icon-btn-sm"
+                      onClick={() => void handleDownloadActive()}
+                      title={`Export ${activeFile.name}`}
+                      aria-label={`Export ${activeFile.name}`}
+                    >
+                      <Download size={13} />
+                    </button>
+                  )}
+                  {isFocusMode && (
+                    <button
+                      className="focus-exit-btn"
+                      onClick={() => setMode('split-io')}
+                      title="Exit Focus Mode (Esc)"
+                    >
+                      <Minimize2 size={12} />
+                      <span>Exit Focus</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <Suspense fallback={<div className="editor-loading">Loading editor...</div>}>
                 <CodeEditorPane
                   fileId={activeFile.id}
@@ -1853,88 +1822,132 @@ export function App() {
                 />
               </Suspense>
 
-              {/* Editor Status Bar */}
-              <div className="editor-statusbar">
-                <div className="statusbar-left">
-                  <span className="sb-item">
-                    <FileCode2 size={12} />
-                    <span>{activeLanguage.name}</span>
-                  </span>
-                  <span className="sb-item">
-                    Ln {cursorPos.line}, Col {cursorPos.col}
-                  </span>
-                  <span className={`sb-item ${diagnosticsCount > 0 ? 'has-warn' : 'is-ok'}`}>
-                    {diagnosticsCount > 0 ? (
-                      <>
-                        <AlertTriangle size={12} />
-                        <span>
-                          {diagnosticsCount} issue{diagnosticsCount > 1 ? 's' : ''}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 size={12} />
-                        <span>Syntax OK</span>
-                      </>
-                    )}
-                  </span>
-                </div>
+              {/* Editor Status Bar (hidden in Focus mode) */}
+              {!isFocusMode && (
+                <div className="editor-statusbar">
+                  <div className="statusbar-left">
+                    <span className="sb-item">
+                      <FileCode2 size={12} />
+                      <span>{activeLanguage.name}</span>
+                    </span>
+                    <span className="sb-item">
+                      Ln {cursorPos.line}, Col {cursorPos.col}
+                    </span>
+                    <span className={`sb-item ${diagnosticsCount > 0 ? 'has-warn' : 'is-ok'}`}>
+                      {diagnosticsCount > 0 ? (
+                        <>
+                          <AlertTriangle size={12} />
+                          <span>
+                            {diagnosticsCount} issue{diagnosticsCount > 1 ? 's' : ''}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 size={12} />
+                          <span>Syntax OK</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
 
-                <div className="statusbar-right">
-                  <button
-                    className={`sb-btn ${fxEnabled ? 'active' : ''}`}
-                    onClick={() => setFxEnabled((v) => !v)}
-                    title="Toggle Theme Cursor & Touch EFX"
-                  >
-                    <MousePointerClick size={12} />
-                    <span>FX {fxEnabled ? 'On' : 'Off'}</span>
-                  </button>
-                  <button
-                    className={`sb-btn ${wordWrap ? 'active' : ''}`}
-                    onClick={() => setWordWrap((w) => !w)}
-                    title="Toggle Word Wrap"
-                  >
-                    <WrapText size={12} />
-                    <span>Wrap</span>
-                  </button>
-                  <div className="sb-font-ctrl">
+                  <div className="statusbar-right">
                     <button
-                      className="sb-btn"
-                      onClick={() => setFontSize((s) => Math.max(11, s - 1))}
-                      title="Decrease font size"
+                      className={`sb-btn ${fxEnabled ? 'active' : ''}`}
+                      onClick={() => setFxEnabled((v) => !v)}
+                      title="Toggle Theme Cursor & Touch EFX"
                     >
-                      <Minus size={11} />
+                      <MousePointerClick size={12} />
+                      <span>FX {fxEnabled ? 'On' : 'Off'}</span>
                     </button>
-                    <span>{fontSize}px</span>
                     <button
-                      className="sb-btn"
-                      onClick={() => setFontSize((s) => Math.min(22, s + 1))}
-                      title="Increase font size"
+                      className={`sb-btn ${wordWrap ? 'active' : ''}`}
+                      onClick={() => setWordWrap((w) => !w)}
+                      title="Toggle Word Wrap"
                     >
-                      <Plus size={11} />
+                      <WrapText size={12} />
+                      <span>Wrap</span>
                     </button>
+                    <div className="sb-font-ctrl">
+                      <button
+                        className="sb-btn"
+                        onClick={() => setFontSize((s) => Math.max(11, s - 1))}
+                        title="Decrease font size"
+                      >
+                        <Minus size={11} />
+                      </button>
+                      <span>{fontSize}px</span>
+                      <button
+                        className="sb-btn"
+                        onClick={() => setFontSize((s) => Math.min(22, s + 1))}
+                        title="Increase font size"
+                      >
+                        <Plus size={11} />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Smooth Draggable Splitter */}
-            {showRightPane && (
-              <div
-                className="workspace-resizer"
-                onPointerDown={startWorkspaceResize}
-                role="separator"
-                aria-orientation={
-                  isMobileViewport && !isLandscapePhone ? 'horizontal' : 'vertical'
-                }
-              />
-            )}
+            <div
+              className="workspace-resizer"
+              onPointerDown={startWorkspaceResize}
+              role="separator"
+              aria-orientation={
+                isMobileViewport && !isLandscapePhone ? 'horizontal' : 'vertical'
+              }
+            />
 
             {/* Right Pane: Side-by-Side I/O, Built-in Browser, or Both */}
-            {showRightPane && (
-              <div className="workspace-right-pane">
-                {mode === 'split-io' && (
-                  <div className="right-card full">
+            <div className="workspace-right-pane">
+              {(mode === 'split-io' || mode === 'editor-only') && (
+                <div className="right-card full">
+                  <IOPanel
+                    ioMode={ioMode}
+                    onChangeIoMode={setIoMode}
+                    segments={terminalSegments}
+                    isRunning={isRunning}
+                    onSendInteractiveInput={handleSendInteractiveInput}
+                    onStop={handleStopExecution}
+                    stdin={currentStdin}
+                    onChangeStdin={handleChangeStdin}
+                    sampleStdin={activeLanguage.defaultStdin}
+                    result={executionResult}
+                    onRun={() => void handleRun()}
+                    onClearOutput={handleClearOutput}
+                    onJumpToLine={handleJumpToLine}
+                    onExplainErrorWithAi={() => void handleRunAiAction('fix-error')}
+                    languageName={activeLanguage.name}
+                    runtimeAvailable={isRunnable}
+                    backendLabel={backendLabel}
+                    sabSupported={sabSupported}
+                  />
+                </div>
+              )}
+
+              {!isFocusMode && mode === 'browser' && (
+                <div className="right-card full">
+                  <BuiltInBrowser
+                    files={files}
+                    activeFile={activeFile}
+                    refreshToken={browserRefreshToken}
+                    onSelectFile={handleSelectFile}
+                  />
+                </div>
+              )}
+
+              {!isFocusMode && mode === 'tri-pane' && (
+                <div className="tri-pane-stack">
+                  <div className="right-card half">
+                    <BuiltInBrowser
+                      files={files}
+                      activeFile={activeFile}
+                      refreshToken={browserRefreshToken}
+                      onSelectFile={handleSelectFile}
+                    />
+                  </div>
+                  <div className="right-card half">
                     <IOPanel
                       ioMode={ioMode}
                       onChangeIoMode={setIoMode}
@@ -1956,61 +1969,52 @@ export function App() {
                       sabSupported={sabSupported}
                     />
                   </div>
-                )}
+                </div>
+              )}
 
-                {mode === 'browser' && (
-                  <div className="right-card full">
-                    <BuiltInBrowser
-                      files={files}
-                      activeFile={activeFile}
-                      refreshToken={browserRefreshToken}
-                      onSelectFile={handleSelectFile}
-                    />
-                  </div>
-                )}
-
-                {mode === 'tri-pane' && (
-                  <div className="tri-pane-stack">
-                    <div className="right-card half">
-                      <BuiltInBrowser
-                        files={files}
-                        activeFile={activeFile}
-                        refreshToken={browserRefreshToken}
-                        onSelectFile={handleSelectFile}
-                      />
-                    </div>
-                    <div className="right-card half">
-                      <IOPanel
-                        ioMode={ioMode}
-                        onChangeIoMode={setIoMode}
-                        segments={terminalSegments}
-                        isRunning={isRunning}
-                        onSendInteractiveInput={handleSendInteractiveInput}
-                        onStop={handleStopExecution}
-                        stdin={currentStdin}
-                        onChangeStdin={handleChangeStdin}
-                        sampleStdin={activeLanguage.defaultStdin}
-                        result={executionResult}
-                        onRun={() => void handleRun()}
-                        onClearOutput={handleClearOutput}
-                        onJumpToLine={handleJumpToLine}
-                        onExplainErrorWithAi={() => void handleRunAiAction('fix-error')}
-                        languageName={activeLanguage.name}
-                        runtimeAvailable={isRunnable}
-                        backendLabel={backendLabel}
-                        sabSupported={sabSupported}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+              {/* Lower-Right Floating Theme & AI Buttons in Output Region (hidden in Focus mode) */}
+              {!isFocusMode && (
+                <div
+                  className="floating-output-dock"
+                  role="group"
+                  aria-label="Theme and Offline AI Copilot quick actions"
+                >
+                  <button
+                    type="button"
+                    className={`floating-fab-btn theme-fab ${activeTheme.animated ? 'is-animated-theme' : ''}`}
+                    onClick={() => setThemeModalOpen(true)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      cycleTheme();
+                    }}
+                    title={`Themes: ${followSystemTheme ? `Auto (${activeTheme.name})` : activeTheme.name} (Right-click to quick cycle)`}
+                    aria-label="Workspace Themes"
+                  >
+                    <Palette size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`floating-fab-btn ai-fab ${aiOpen ? 'is-active' : ''}`}
+                    onClick={() => setAiOpen((v) => !v)}
+                    title="Offline AI Copilot: Spot Errors, Explain Code, Assist (Ctrl+Shift+A)"
+                    aria-label="Offline AI Copilot"
+                  >
+                    <Bot size={18} />
+                    {aiIssues.length > 0 ? (
+                      <span className="fab-issue-badge">{aiIssues.length}</span>
+                    ) : (
+                      <span className="fab-ready-dot" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Offline AI Copilot Side Drawer */}
+        {/* Offline AI Copilot Side Drawer (hidden in Focus mode) */}
         <Suspense fallback={null}>
-          {aiOpen && (
+          {!isFocusMode && aiOpen && (
             <AIAssistantPanel
               open={aiOpen}
               filename={activeFile.name}

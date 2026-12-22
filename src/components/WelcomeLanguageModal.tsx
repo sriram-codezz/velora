@@ -143,7 +143,7 @@ export const WelcomeLanguageModal: React.FC<WelcomeLanguageModalProps> = ({
         <div className="welcome-footer">
           <span className="welcome-footer-hint">
             <Code2 size={13} />
-            <span>You can add or switch languages anytime from the sidebar or ⌘K.</span>
+            <span>You can add or switch languages anytime from the Workspace menu or ⌘K.</span>
           </span>
           <button
             className="primary-run-cta"

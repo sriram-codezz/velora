@@ -48,20 +48,17 @@ describe('Languages, Themes & System Theme Resolution', () => {
     expect(detectLanguageFromFilename('manifest.xml').cmLanguageId).toBe('xml');
   });
 
-  it('defines all 10 Studio themes and resolves OS light/dark system theme', () => {
-    expect(STUDIO_THEMES).toHaveLength(10);
+  it('defines all 7 Studio themes, falls back removed IDs to midnight, and resolves OS light/dark system theme', () => {
+    expect(STUDIO_THEMES).toHaveLength(7);
     const themeIds = STUDIO_THEMES.map((t) => t.id);
     expect(themeIds).toEqual([
-      'frost',
       'silk',
-      'obsidian-dock',
       'midnight',
       'emerald',
       'aurora-borealis',
       'sakura-bloom',
       'cyber-neon',
       'solar-amber',
-      'ocean-abyss',
     ]);
 
     for (const t of STUDIO_THEMES) {
@@ -69,7 +66,10 @@ describe('Languages, Themes & System Theme Resolution', () => {
       expect(t.monacoColors['editor.background']).toBeTruthy();
       expect(t.monacoRules.length).toBeGreaterThanOrEqual(5);
     }
-    expect(getThemeById('non-existent-theme').id).toBe('frost');
+    expect(getThemeById('non-existent-theme').id).toBe('midnight');
+    expect(getThemeById('frost').id).toBe('midnight');
+    expect(getThemeById('obsidian-dock').id).toBe('midnight');
+    expect(getThemeById('ocean-abyss').id).toBe('midnight');
 
     window.matchMedia = ((query: string) => ({
       matches: query.includes('dark'),
@@ -93,7 +93,7 @@ describe('Languages, Themes & System Theme Resolution', () => {
       removeEventListener: () => {},
       dispatchEvent: () => false,
     })) as typeof window.matchMedia;
-    expect(resolveSystemThemeId()).toBe('frost');
+    expect(resolveSystemThemeId()).toBe('silk');
   });
 });
 
@@ -110,7 +110,7 @@ describe('CodeMirrorAdapter in jsdom', () => {
       'int x = 1;\nint y = 2;',
       {
         languageId: 'c',
-        themeId: 'frost',
+        themeId: 'midnight',
         fontSize: 14,
         wordWrap: true,
         predictionEnabled: true,
@@ -124,7 +124,7 @@ describe('CodeMirrorAdapter in jsdom', () => {
 
     expect(editor.getValue()).toBe('int x = 1;\nint y = 2;');
 
-    // Switch through all 27 languages + xml and all 10 themes without crashing
+    // Switch through all 27 languages + xml and all 7 themes without crashing
     for (const lang of LANGUAGES) {
       editor.setLanguage(lang.id);
     }

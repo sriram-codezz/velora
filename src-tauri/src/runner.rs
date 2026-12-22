@@ -107,6 +107,7 @@ impl LruBinaryCache {
 
     fn cache_key(language_id: &str, compiler: &str, code: &str) -> String {
         let mut hasher = Sha256::new();
+        hasher.update(b"v2-unbuf:");
         hasher.update(language_id.as_bytes());
         hasher.update(b":");
         hasher.update(compiler.as_bytes());
@@ -405,6 +406,24 @@ async fn read_capped<R: AsyncRead + Unpin>(mut reader: R) -> String {
     out
 }
 
+async fn wrap_with_stdbuf_if_available(
+    program: String,
+    args: Vec<String>,
+) -> (String, Vec<String>) {
+    #[cfg(target_os = "linux")]
+    {
+        if probe_command("stdbuf", &["--version"]).await.is_some() {
+            let mut wrapped = Vec::with_capacity(args.len() + 3);
+            wrapped.push("-o0".to_string());
+            wrapped.push("-e0".to_string());
+            wrapped.push(program);
+            wrapped.extend(args);
+            return ("stdbuf".to_string(), wrapped);
+        }
+    }
+    (program, args)
+}
+
 enum PreparedCommand {
     Ready {
         program: String,
@@ -477,14 +496,48 @@ async fn prepare_execution(
                 .await
                 .map_err(|e| format!("Failed to write source file: {e}"))?;
 
+            // Disable libc stdout/stderr block buffering when running over pipes so prompts
+            // printed before scanf/cin/fgets appear immediately in the interactive Output pane.
+            let unbuf_path = if lang == "c" {
+                let p = temp_dir.join("_velora_stdio_unbuf.c");
+                tokio::fs::write(
+                    &p,
+                    b"#include <stdio.h>\n__attribute__((constructor))\nstatic void __velora_unbuffer_stdio(void) {\n    setvbuf(stdout, NULL, _IONBF, 0);\n    setvbuf(stderr, NULL, _IONBF, 0);\n}\n",
+                )
+                .await
+                .map_err(|e| format!("Failed to write stdio unbuffer shim: {e}"))?;
+                Some(p)
+            } else if lang == "cpp" {
+                let p = temp_dir.join("_velora_stdio_unbuf.cpp");
+                tokio::fs::write(
+                    &p,
+                    b"#include <cstdio>\n__attribute__((constructor))\nstatic void __velora_unbuffer_stdio(void) {\n    std::setvbuf(stdout, nullptr, _IONBF, 0);\n    std::setvbuf(stderr, nullptr, _IONBF, 0);\n}\n",
+                )
+                .await
+                .map_err(|e| format!("Failed to write stdio unbuffer shim: {e}"))?;
+                Some(p)
+            } else {
+                None
+            };
+
             let compile_start = Instant::now();
             let mut cmd = Command::new(&compiler);
             match lang.as_str() {
                 "c" => {
-                    cmd.arg(&src_path).arg("-O2").arg("-Wall").arg("-o").arg(&bin_path);
+                    cmd.arg(&src_path);
+                    if let Some(ref shim) = unbuf_path {
+                        cmd.arg(shim);
+                    }
+                    cmd.arg("-O2").arg("-Wall").arg("-o").arg(&bin_path);
+                    #[cfg(unix)]
+                    cmd.arg("-lm");
                 }
                 "cpp" => {
-                    cmd.arg(&src_path).arg("-std=c++17").arg("-O2").arg("-Wall").arg("-o").arg(&bin_path);
+                    cmd.arg(&src_path);
+                    if let Some(ref shim) = unbuf_path {
+                        cmd.arg(shim);
+                    }
+                    cmd.arg("-std=c++17").arg("-O2").arg("-Wall").arg("-o").arg(&bin_path);
                 }
                 _ => {
                     cmd.arg(&src_path).arg("-O").arg("-o").arg(&bin_path);
@@ -644,10 +697,18 @@ async fn prepare_execution(
             let (candidates, ext, prefix_args): (Vec<(&str, &[&str])>, &str, Vec<&str>) =
                 match lang.as_str() {
                     "bash" => (vec![("bash", &["--version"])], "main.sh", vec![]),
-                    "php" => (vec![("php", &["--version"])], "main.php", vec![]),
+                    "php" => (
+                        vec![("php", &["--version"])],
+                        "main.php",
+                        vec!["-d", "output_buffering=0", "-d", "implicit_flush=1"],
+                    ),
                     "ruby" => (vec![("ruby", &["--version"])], "main.rb", vec![]),
                     "perl" => (vec![("perl", &["-v"])], "main.pl", vec![]),
-                    "lua" => (vec![("lua", &["-v"]), ("lua5.4", &["-v"])], "main.lua", vec![]),
+                    "lua" => (
+                        vec![("lua", &["-v"]), ("lua5.4", &["-v"])],
+                        "main.lua",
+                        vec!["-e", "io.stdout:setvbuf('no');io.stderr:setvbuf('no')"],
+                    ),
                     "r" => (vec![("Rscript", &["--version"])], "main.R", vec![]),
                     _ => (vec![("dart", &["--version"])], "main.dart", vec!["run"]),
                 };
@@ -673,7 +734,20 @@ async fn prepare_execution(
                 .await
                 .map_err(|e| format!("Failed to write source file: {e}"))?;
             let mut args: Vec<String> = prefix_args.into_iter().map(|s| s.to_string()).collect();
+            if lang == "ruby" {
+                let shim_path = temp_dir.join("_velora_stdio_unbuf.rb");
+                tokio::fs::write(&shim_path, b"$stdout.sync = true\n$stderr.sync = true\n")
+                    .await
+                    .map_err(|e| format!("Failed to write Ruby stdio unbuffer shim: {e}"))?;
+                args.push("-r".to_string());
+                args.push(shim_path.to_string_lossy().to_string());
+            }
             args.push(src_path.to_string_lossy().to_string());
+            let (program, args) = if lang == "r" {
+                wrap_with_stdbuf_if_available(program, args).await
+            } else {
+                (program, args)
+            };
             Ok(PreparedCommand::Ready {
                 program,
                 args,
@@ -1321,6 +1395,9 @@ pub async fn run_native_batch(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if req.language_id.eq_ignore_ascii_case("perl") {
+        cmd.env("PERLIO", ":unix");
+    }
 
     let mut child = cmd
         .spawn()
@@ -1455,6 +1532,9 @@ pub async fn spawn_interactive(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if req.language_id.eq_ignore_ascii_case("perl") {
+        cmd.env("PERLIO", ":unix");
+    }
 
     let mut child = cmd
         .spawn()

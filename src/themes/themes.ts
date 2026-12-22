@@ -1,22 +1,20 @@
 export type ThemeId =
-  | 'frost'
   | 'silk'
-  | 'obsidian-dock'
   | 'midnight'
   | 'emerald'
   | 'aurora-borealis'
   | 'sakura-bloom'
   | 'cyber-neon'
-  | 'solar-amber'
-  | 'ocean-abyss';
+  | 'solar-amber';
 
 export type CursorVariant =
   | 'halftone-crescent'
   | 'aurora-prism'
   | 'sakura-petal'
   | 'cyber-reticle'
-  | 'solar-eclipse'
-  | 'abyss-sonar';
+  | 'solar-eclipse';
+
+export const DEFAULT_THEME_ID: ThemeId = 'midnight';
 
 export interface CursorThemeConfig {
   id: CursorVariant;
@@ -41,88 +39,6 @@ export interface StudioTheme {
 }
 
 export const STUDIO_THEMES: StudioTheme[] = [
-  {
-    id: 'frost',
-    name: 'Frost Glass',
-    subtitle: 'Mint-slate sidebar & crisp white canvas',
-    referenceNote: 'Inspired by Reference 1',
-    cursorTheme: {
-      id: 'halftone-crescent',
-      name: 'Halftone Crescent',
-      description: 'Rotating slate halftone crescent',
-    },
-    isDarkEditor: false,
-    isDarkShell: false,
-    previewSwatches: ['#e8f0f1', '#ffffff', '#111318'],
-    vars: {
-      '--app-outer-bg': '#e5eaed',
-      '--window-bg': '#ffffff',
-      '--window-border': 'rgba(15, 23, 42, 0.08)',
-      '--window-shadow': '0 22px 60px -15px rgba(15, 23, 42, 0.14)',
-      '--rail-bg': '#edf2f3',
-      '--sidebar-bg': 'linear-gradient(180deg, #eff5f5 0%, #e5eeef 100%)',
-      '--sidebar-text': '#334155',
-      '--sidebar-muted': '#64748b',
-      '--sidebar-active-bg': '#ffffff',
-      '--sidebar-active-text': '#0f172a',
-      '--sidebar-active-shadow': '0 2px 10px rgba(15, 23, 42, 0.07)',
-      '--sidebar-hover-bg': 'rgba(255, 255, 255, 0.55)',
-      '--surface-bg': '#ffffff',
-      '--surface-elevated': '#f8fafc',
-      '--surface-subtle': '#f1f5f9',
-      '--canvas-bg': '#ffffff',
-      '--editor-bg': '#ffffff',
-      '--border-color': '#e6eaee',
-      '--border-strong': '#cbd5e1',
-      '--text-primary': '#0f172a',
-      '--text-secondary': '#475569',
-      '--text-muted': '#94a3b8',
-      '--accent': '#111318',
-      '--accent-hover': '#272a34',
-      '--accent-text': '#ffffff',
-      '--accent-soft': '#eef2ff',
-      '--accent-soft-text': '#3730a3',
-      '--pill-bg': '#f1f5f9',
-      '--pill-active-bg': '#ffffff',
-      '--pill-active-text': '#0f172a',
-      '--badge-success-bg': '#dcfce7',
-      '--badge-success-text': '#166534',
-      '--badge-info-bg': '#e0f2fe',
-      '--badge-info-text': '#075985',
-      '--badge-warn-bg': '#fef3c7',
-      '--badge-warn-text': '#92400e',
-      '--badge-error-bg': '#fee2e2',
-      '--badge-error-text': '#991b1b',
-      '--tree-guide': 'rgba(100, 116, 139, 0.18)',
-      '--scrollbar-thumb': 'rgba(100, 116, 139, 0.25)',
-      '--has-dual-rail': '0',
-      '--cursor-primary': '#111318',
-      '--cursor-center': '#4f46e5',
-      '--cursor-glow': 'rgba(79, 70, 229, 0.14)',
-    },
-    monacoBase: 'vs',
-    monacoColors: {
-      'editor.background': '#ffffff',
-      'editor.foreground': '#1e293b',
-      'editorLineNumber.foreground': '#94a3b8',
-      'editorLineNumber.activeForeground': '#0f172a',
-      'editor.lineHighlightBackground': '#f8fafc',
-      'editor.selectionBackground': '#dbeafe',
-      'editorCursor.foreground': '#111318',
-      'editorIndentGuide.background1': '#f1f5f9',
-      'editorIndentGuide.activeBackground1': '#cbd5e1',
-      'editorSuggestWidget.background': '#ffffff',
-      'editorSuggestWidget.border': '#e2e8f0',
-      'editorSuggestWidget.selectedBackground': '#f1f5f9',
-    },
-    monacoRules: [
-      { token: 'comment', foreground: '94a3b8', fontStyle: 'italic' },
-      { token: 'keyword', foreground: '4f46e5', fontStyle: 'bold' },
-      { token: 'string', foreground: '059669' },
-      { token: 'number', foreground: 'd97706' },
-      { token: 'type', foreground: '0284c7' },
-    ],
-  },
   {
     id: 'silk',
     name: 'Warm Silk',
@@ -204,88 +120,6 @@ export const STUDIO_THEMES: StudioTheme[] = [
       { token: 'string', foreground: '15803d' },
       { token: 'number', foreground: 'be123c' },
       { token: 'type', foreground: '0369a1' },
-    ],
-  },
-  {
-    id: 'obsidian-dock',
-    name: 'Obsidian Dock',
-    subtitle: 'Midnight violet dock & luminous canvas',
-    referenceNote: 'Inspired by Reference 3',
-    cursorTheme: {
-      id: 'halftone-crescent',
-      name: 'Violet Halftone',
-      description: 'Rotating violet halftone crescent',
-    },
-    isDarkEditor: false,
-    isDarkShell: false,
-    previewSwatches: ['#151029', '#7c3aed', '#ffffff'],
-    vars: {
-      '--app-outer-bg': '#eceaf6',
-      '--window-bg': '#ffffff',
-      '--window-border': 'rgba(19, 15, 38, 0.12)',
-      '--window-shadow': '0 26px 70px -16px rgba(28, 20, 66, 0.24)',
-      '--rail-bg': '#ffffff',
-      '--sidebar-bg': 'linear-gradient(180deg, #16112b 0%, #0d0a1b 100%)',
-      '--sidebar-text': '#cbd5e1',
-      '--sidebar-muted': '#7b7496',
-      '--sidebar-active-bg': 'linear-gradient(90deg, #7c3aed 0%, #6366f1 100%)',
-      '--sidebar-active-text': '#ffffff',
-      '--sidebar-active-shadow': '0 6px 20px rgba(124, 58, 237, 0.4)',
-      '--sidebar-hover-bg': 'rgba(255, 255, 255, 0.08)',
-      '--surface-bg': '#ffffff',
-      '--surface-elevated': '#f8f8fc',
-      '--surface-subtle': '#f2f0fa',
-      '--canvas-bg': '#faf9fe',
-      '--editor-bg': '#ffffff',
-      '--border-color': '#e7e5f2',
-      '--border-strong': '#d0cbe6',
-      '--text-primary': '#141124',
-      '--text-secondary': '#4e4869',
-      '--text-muted': '#8a83a8',
-      '--accent': '#7c3aed',
-      '--accent-hover': '#6d28d9',
-      '--accent-text': '#ffffff',
-      '--accent-soft': '#ede9fe',
-      '--accent-soft-text': '#5b21b6',
-      '--pill-bg': '#efecf9',
-      '--pill-active-bg': '#ffffff',
-      '--pill-active-text': '#5b21b6',
-      '--badge-success-bg': '#dcfce7',
-      '--badge-success-text': '#166534',
-      '--badge-info-bg': '#ede9fe',
-      '--badge-info-text': '#5b21b6',
-      '--badge-warn-bg': '#fef3c7',
-      '--badge-warn-text': '#92400e',
-      '--badge-error-bg': '#fee2e2',
-      '--badge-error-text': '#991b1b',
-      '--tree-guide': 'rgba(167, 139, 250, 0.25)',
-      '--scrollbar-thumb': 'rgba(124, 58, 237, 0.25)',
-      '--has-dual-rail': '1',
-      '--cursor-primary': '#6d28d9',
-      '--cursor-center': '#7c3aed',
-      '--cursor-glow': 'rgba(124, 58, 237, 0.18)',
-    },
-    monacoBase: 'vs',
-    monacoColors: {
-      'editor.background': '#ffffff',
-      'editor.foreground': '#18142c',
-      'editorLineNumber.foreground': '#a6a0c0',
-      'editorLineNumber.activeForeground': '#7c3aed',
-      'editor.lineHighlightBackground': '#f8f7fe',
-      'editor.selectionBackground': '#ede9fe',
-      'editorCursor.foreground': '#7c3aed',
-      'editorIndentGuide.background1': '#f2f0fa',
-      'editorIndentGuide.activeBackground1': '#d8d2f2',
-      'editorSuggestWidget.background': '#ffffff',
-      'editorSuggestWidget.border': '#e2dff2',
-      'editorSuggestWidget.selectedBackground': '#f3f0ff',
-    },
-    monacoRules: [
-      { token: 'comment', foreground: '9891b3', fontStyle: 'italic' },
-      { token: 'keyword', foreground: '7c3aed', fontStyle: 'bold' },
-      { token: 'string', foreground: '059669' },
-      { token: 'number', foreground: 'ea580c' },
-      { token: 'type', foreground: '2563eb' },
     ],
   },
   {
@@ -675,7 +509,7 @@ export const STUDIO_THEMES: StudioTheme[] = [
       '--badge-error-text': '#ff85b8',
       '--tree-guide': 'rgba(0, 245, 212, 0.24)',
       '--scrollbar-thumb': 'rgba(255, 42, 133, 0.34)',
-      '--has-dual-rail': '1',
+      '--has-dual-rail': '0',
       '--cursor-primary': '#00f5d4',
       '--cursor-secondary': '#ff2a85',
       '--cursor-center': '#ffffff',
@@ -788,99 +622,19 @@ export const STUDIO_THEMES: StudioTheme[] = [
       { token: 'type', foreground: 'fdba74' },
     ],
   },
-  {
-    id: 'ocean-abyss',
-    name: 'Bioluminescent Abyss',
-    subtitle: 'Deep sapphire ocean & living aqua caustics',
-    referenceNote: 'Animated Deep-Sea Theme',
-    animated: true,
-    cursorTheme: {
-      id: 'abyss-sonar',
-      name: 'Bioluminescent Sonar',
-      description: 'Pulsing deep-sea sonar rings & aqua core',
-    },
-    isDarkEditor: true,
-    isDarkShell: true,
-    previewSwatches: ['#041021', '#071830', '#22d3ee'],
-    vars: {
-      '--app-outer-bg': '#020814',
-      '--window-bg': 'rgba(5, 16, 34, 0.93)',
-      '--window-border': 'rgba(34, 211, 238, 0.22)',
-      '--window-shadow': '0 28px 85px -14px rgba(6, 182, 212, 0.25)',
-      '--rail-bg': '#030c1c',
-      '--sidebar-bg': 'linear-gradient(180deg, rgba(6, 22, 46, 0.96) 0%, rgba(3, 12, 28, 0.98) 100%)',
-      '--sidebar-text': '#cffafe',
-      '--sidebar-muted': '#5897b8',
-      '--sidebar-active-bg': 'rgba(34, 211, 238, 0.16)',
-      '--sidebar-active-text': '#22d3ee',
-      '--sidebar-active-shadow': 'inset 0 0 0 1px rgba(34, 211, 238, 0.34)',
-      '--sidebar-hover-bg': 'rgba(34, 211, 238, 0.08)',
-      '--surface-bg': '#061329',
-      '--surface-elevated': '#0a1c3b',
-      '--surface-subtle': '#0f264d',
-      '--canvas-bg': 'transparent',
-      '--editor-bg': '#041022',
-      '--border-color': 'rgba(34, 211, 238, 0.15)',
-      '--border-strong': 'rgba(59, 130, 246, 0.36)',
-      '--text-primary': '#ecfeff',
-      '--text-secondary': '#8ecae6',
-      '--text-muted': '#4c7b99',
-      '--accent': '#06b6d4',
-      '--accent-hover': '#0891b2',
-      '--accent-text': '#031d29',
-      '--accent-soft': 'rgba(6, 182, 212, 0.18)',
-      '--accent-soft-text': '#67e8f9',
-      '--pill-bg': '#0a1c38',
-      '--pill-active-bg': '#122c54',
-      '--pill-active-text': '#ecfeff',
-      '--badge-success-bg': 'rgba(45, 212, 191, 0.18)',
-      '--badge-success-text': '#5eead4',
-      '--badge-info-bg': 'rgba(34, 211, 238, 0.18)',
-      '--badge-info-text': '#67e8f9',
-      '--badge-warn-bg': 'rgba(250, 204, 21, 0.16)',
-      '--badge-warn-text': '#fde047',
-      '--badge-error-bg': 'rgba(248, 113, 113, 0.18)',
-      '--badge-error-text': '#fca5a5',
-      '--tree-guide': 'rgba(34, 211, 238, 0.2)',
-      '--scrollbar-thumb': 'rgba(34, 211, 238, 0.25)',
-      '--has-dual-rail': '0',
-      '--cursor-primary': '#22d3ee',
-      '--cursor-secondary': '#3b82f6',
-      '--cursor-center': '#ecfeff',
-      '--cursor-glow': 'rgba(34, 211, 238, 0.28)',
-    },
-    monacoBase: 'vs-dark',
-    monacoColors: {
-      'editor.background': '#041022',
-      'editor.foreground': '#e0f7ff',
-      'editorLineNumber.foreground': '#3c6382',
-      'editorLineNumber.activeForeground': '#22d3ee',
-      'editor.lineHighlightBackground': '#081b38',
-      'editor.selectionBackground': '#103b66',
-      'editorCursor.foreground': '#22d3ee',
-      'editorIndentGuide.background1': '#0b2242',
-      'editorIndentGuide.activeBackground1': '#22d3ee44',
-      'editorSuggestWidget.background': '#071830',
-      'editorSuggestWidget.border': '#153a66',
-      'editorSuggestWidget.selectedBackground': '#0f2b52',
-    },
-    monacoRules: [
-      { token: 'comment', foreground: '4f7a9c', fontStyle: 'italic' },
-      { token: 'keyword', foreground: '22d3ee', fontStyle: 'bold' },
-      { token: 'string', foreground: '5eead4' },
-      { token: 'number', foreground: '93c5fd' },
-      { token: 'type', foreground: 'a5b4fc' },
-    ],
-  },
 ];
 
 export function resolveSystemThemeId(): ThemeId {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'frost';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'silk';
   }
-  return 'frost';
+  return DEFAULT_THEME_ID;
 }
 
 export function getThemeById(id: ThemeId | string): StudioTheme {
-  return STUDIO_THEMES.find((t) => t.id === id) ?? STUDIO_THEMES[0];
+  return (
+    STUDIO_THEMES.find((t) => t.id === id) ??
+    STUDIO_THEMES.find((t) => t.id === DEFAULT_THEME_ID) ??
+    STUDIO_THEMES[0]
+  );
 }

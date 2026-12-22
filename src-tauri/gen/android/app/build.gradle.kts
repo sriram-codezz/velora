@@ -47,7 +47,7 @@ android {
         targetSdk = 35
         versionCode = System.getenv("VELORA_VERSION_CODE")?.toIntOrNull()
             ?: tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = "1.0.1"
+        versionName = "1.0.2"
     }
 
     signingConfigs {

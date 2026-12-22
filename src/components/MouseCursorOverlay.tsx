@@ -128,6 +128,7 @@ function renderCursorRingSvg(variant: CursorVariant, dots: HalftoneDot[]) {
     case 'cyber-reticle':
       return (
         <svg viewBox="-50 -50 100 100" width="64" height="64">
+          {/* Corner HUD targeting brackets */}
           {[0, 90, 180, 270].map((deg) => (
             <g key={deg} transform={`rotate(${deg})`}>
               <path
@@ -207,36 +208,6 @@ function renderCursorRingSvg(variant: CursorVariant, dots: HalftoneDot[]) {
         </svg>
       );
 
-    case 'abyss-sonar':
-      return (
-        <svg viewBox="-50 -50 100 100" width="66" height="66">
-          <circle
-            cx="0"
-            cy="0"
-            r="36"
-            fill="none"
-            stroke="var(--cursor-primary)"
-            strokeOpacity="0.75"
-            strokeWidth="1.8"
-            strokeDasharray="28 10 8 10"
-            strokeLinecap="round"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="25"
-            fill="none"
-            stroke="var(--cursor-secondary, #3b82f6)"
-            strokeOpacity="0.85"
-            strokeWidth="2"
-            strokeDasharray="18 14"
-            strokeLinecap="round"
-          />
-          <circle cx="0" cy="-36" r="3" fill="var(--cursor-primary)" />
-          <circle cx="0" cy="36" r="2.2" fill="var(--cursor-secondary, #3b82f6)" />
-        </svg>
-      );
-
     case 'halftone-crescent':
     default:
       return (
@@ -256,7 +227,7 @@ function renderCursorRingSvg(variant: CursorVariant, dots: HalftoneDot[]) {
   }
 }
 
-export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
+export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = React.memo(({
   enabled,
   cursorVariant,
   themeId,
@@ -268,6 +239,10 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
   );
 
   const dots = useMemo(() => generateHalftoneCrescentDots(), []);
+  const ringSvg = useMemo(
+    () => renderCursorRingSvg(cursorVariant, dots),
+    [cursorVariant, dots]
+  );
 
   const auraRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
@@ -291,6 +266,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     };
   }, [enabled, isFinePointer]);
 
+  // Mouse cursor tracking + Universal Touch EFX for non-mouse / hybrid users
   useEffect(() => {
     if (!enabled) return;
 
@@ -308,9 +284,12 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     let targetScale = 1;
     let isPressed = false;
     let hoverMode: 'default' | 'interactive' | 'text' = 'default';
+    let lastHoverTarget: EventTarget | null = null;
     let lastTime = performance.now();
+    let lastMoveTime = 0;
     let rafId = 0;
 
+    // Active touch/pen contacts map for multi-touch halos & trails
     const touchContacts = new Map<
       number,
       {
@@ -323,15 +302,63 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       }
     >();
 
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const setVisibility = (show: boolean) => {
+      if (visible === show) return;
       visible = show;
       const op = show ? '1' : '0';
       if (auraRef.current) auraRef.current.style.opacity = op;
       if (ringRef.current) ringRef.current.style.opacity = op;
       if (centerRef.current) centerRef.current.style.opacity = op;
+      if (!show) stopLoop();
     };
 
-    const detectHoverMode = (el: EventTarget | null) => {
+    const updateCenterDot = () => {
+      const el = centerRef.current;
+      if (!el) return;
+      const centerScale = isPressed ? 0.75 : hoverMode === 'interactive' ? 1.38 : 1;
+      el.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%) scale(${centerScale})`;
+    };
+
+    const ensureLoopRunning = () => {
+      if (!rafId && visible && isFinePointer) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const applyFinePointerCoords = (x: number, y: number) => {
+      targetX = x;
+      targetY = y;
+      lastMoveTime = performance.now();
+      if (!visible) {
+        ringX = targetX;
+        ringY = targetY;
+        auraX = targetX;
+        auraY = targetY;
+        prevX = targetX;
+        prevY = targetY;
+        setVisibility(true);
+        if (ringRef.current) {
+          ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%) rotate(${angle.toFixed(1)}deg) scale(${currentScale.toFixed(3)})`;
+        }
+        if (auraRef.current) {
+          const auraScale = hoverMode === 'interactive' ? 1.24 : isPressed ? 0.9 : 1;
+          auraRef.current.style.transform = `translate3d(${auraX}px, ${auraY}px, 0) translate(-50%, -50%) scale(${auraScale})`;
+        }
+      }
+      // Zero-lag direct GPU update for the primary precision cursor dot
+      updateCenterDot();
+      ensureLoopRunning();
+    };
+
+    const detectHoverMode = (el: EventTarget | null): 'default' | 'interactive' | 'text' => {
       if (!(el instanceof Element)) return 'default';
       if (el.closest('iframe')) {
         setVisibility(false);
@@ -356,6 +383,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       const layer = touchLayerRef.current;
       if (!layer) return;
 
+      // Expanding primary + secondary shockwave ring
       const ripple = document.createElement('span');
       ripple.className = isRelease ? 'touch-tap-ripple is-release' : 'touch-tap-ripple';
       ripple.style.left = `${x}px`;
@@ -365,6 +393,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
 
       if (isRelease) return;
 
+      // Radial burst sparks/petals
       const count = cursorVariant === 'sakura-petal' ? 6 : 7;
       for (let i = 0; i < count; i++) {
         const spark = document.createElement('span');
@@ -384,7 +413,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     const spawnTouchTrail = (x: number, y: number) => {
       const layer = touchLayerRef.current;
       if (!layer) return;
-      if (layer.childElementCount > 45) return;
+      if (layer.childElementCount > 45) return; // cap DOM nodes during fast swipes
 
       const mote = document.createElement('span');
       mote.className = `touch-trail-mote variant-${cursorVariant}`;
@@ -396,6 +425,13 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
 
     const isTouchLike = (e: PointerEvent) =>
       e.pointerType === 'touch' || e.pointerType === 'pen';
+
+    const onPointerRawUpdate = (e: PointerEvent) => {
+      if (!isFinePointer || isTouchLike(e)) return;
+      if (e.clientX === 0 && e.clientY === 0) return;
+      if (lastHoverTarget instanceof Element && lastHoverTarget.closest('iframe')) return;
+      applyFinePointerCoords(e.clientX, e.clientY);
+    };
 
     const onPointerMove = (e: PointerEvent) => {
       if (isTouchLike(e)) {
@@ -421,27 +457,21 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
       }
 
       if (!isFinePointer) return;
-      targetX = e.clientX;
-      targetY = e.clientY;
-      if (!visible) {
-        ringX = targetX;
-        ringY = targetY;
-        auraX = targetX;
-        auraY = targetY;
-        prevX = targetX;
-        prevY = targetY;
-        setVisibility(true);
+      if (e.target !== lastHoverTarget) {
+        lastHoverTarget = e.target;
+        hoverMode = detectHoverMode(e.target);
       }
-      hoverMode = detectHoverMode(e.target);
-      if (e.target instanceof Element && !e.target.closest('iframe') && !visible) {
-        setVisibility(true);
+      if (e.target instanceof Element && e.target.closest('iframe')) {
+        return;
       }
+      applyFinePointerCoords(e.clientX, e.clientY);
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.target instanceof Element && e.target.closest('iframe')) return;
 
       if (isTouchLike(e)) {
+        // Hide fine mouse cursor on touch interaction
         if (visible) setVisibility(false);
 
         spawnTouchBurst(e.clientX, e.clientY, false);
@@ -469,8 +499,7 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
 
       if (!isFinePointer) return;
       isPressed = true;
-      targetX = e.clientX;
-      targetY = e.clientY;
+      applyFinePointerCoords(e.clientX, e.clientY);
 
       if (rippleLayerRef.current) {
         const ripple = document.createElement('span');
@@ -503,6 +532,10 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
         return;
       }
       isPressed = false;
+      if (visible && isFinePointer) {
+        updateCenterDot();
+        ensureLoopRunning();
+      }
     };
 
     const clearAllTouchContacts = () => {
@@ -511,73 +544,101 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     };
 
     const onPointerLeave = () => {
+      lastHoverTarget = null;
       setVisibility(false);
     };
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      rafId = 0;
+      if (!visible || !isFinePointer) return;
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      if (visible && isFinePointer) {
-        const vx = targetX - prevX;
-        const vy = targetY - prevY;
-        const speed = Math.min(60, Math.hypot(vx, vy));
-        prevX = targetX;
-        prevY = targetY;
+      const vx = targetX - prevX;
+      const vy = targetY - prevY;
+      const speed = Math.min(60, Math.hypot(vx, vy));
+      prevX = targetX;
+      prevY = targetY;
 
-        const ringLerp = 1 - Math.pow(0.00001, dt);
-        const auraLerp = 1 - Math.pow(0.001, dt);
+      // Tight, frame-rate-independent exponential follow for low-latency trailing ring & aura
+      const ringLerp = 1 - Math.exp(-38 * dt);
+      const auraLerp = 1 - Math.exp(-22 * dt);
+      const scaleLerp = 1 - Math.exp(-28 * dt);
 
-        ringX += (targetX - ringX) * ringLerp;
-        ringY += (targetY - ringY) * ringLerp;
-        auraX += (targetX - auraX) * auraLerp;
-        auraY += (targetY - auraY) * auraLerp;
+      ringX += (targetX - ringX) * ringLerp;
+      ringY += (targetY - ringY) * ringLerp;
+      auraX += (targetX - auraX) * auraLerp;
+      auraY += (targetY - auraY) * auraLerp;
 
-        const spinFactor =
-          cursorVariant === 'cyber-reticle'
-            ? 90
-            : cursorVariant === 'sakura-petal'
-            ? 65
-            : cursorVariant === 'solar-eclipse'
-            ? 85
-            : 125;
-        const baseSpin = hoverMode === 'interactive' ? spinFactor * 1.75 : spinFactor;
-        angle = (angle + dt * (baseSpin + speed * 4.2)) % 360;
+      const spinFactor =
+        cursorVariant === 'cyber-reticle'
+          ? 90
+          : cursorVariant === 'sakura-petal'
+          ? 65
+          : cursorVariant === 'solar-eclipse'
+          ? 85
+          : 125;
+      const baseSpin = hoverMode === 'interactive' ? spinFactor * 1.75 : spinFactor;
+      angle = (angle + dt * (baseSpin + speed * 4.2)) % 360;
 
-        const baseScale =
-          hoverMode === 'interactive' ? 1.28 : hoverMode === 'text' ? 0.82 : 1;
-        const breathe = 1 + 0.045 * Math.sin(now * 0.0065);
-        targetScale = baseScale * (isPressed ? 0.76 : breathe);
-        currentScale += (targetScale - currentScale) * Math.min(1, dt * 20);
+      const baseScale =
+        hoverMode === 'interactive' ? 1.28 : hoverMode === 'text' ? 0.82 : 1;
+      targetScale = isPressed ? baseScale * 0.76 : baseScale;
+      currentScale += (targetScale - currentScale) * scaleLerp;
 
-        if (centerRef.current) {
-          const centerScale = isPressed ? 0.75 : hoverMode === 'interactive' ? 1.38 : 1;
-          centerRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%) scale(${centerScale})`;
-        }
+      const isSettled =
+        Math.abs(targetX - ringX) < 0.08 &&
+        Math.abs(targetY - ringY) < 0.08 &&
+        Math.abs(targetX - auraX) < 0.15 &&
+        Math.abs(targetY - auraY) < 0.15 &&
+        Math.abs(targetScale - currentScale) < 0.003 &&
+        now - lastMoveTime > 110;
 
-        if (ringRef.current) {
-          ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%) rotate(${angle.toFixed(2)}deg) scale(${currentScale.toFixed(3)})`;
-        }
-
-        if (auraRef.current) {
-          const auraScale = hoverMode === 'interactive' ? 1.24 : isPressed ? 0.9 : 1;
-          auraRef.current.style.transform = `translate3d(${auraX}px, ${auraY}px, 0) translate(-50%, -50%) scale(${auraScale})`;
-        }
+      if (isSettled) {
+        ringX = targetX;
+        ringY = targetY;
+        auraX = targetX;
+        auraY = targetY;
+        currentScale = targetScale;
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (ringRef.current) {
+        ringRef.current.style.transform = `translate3d(${ringX.toFixed(2)}px, ${ringY.toFixed(2)}px, 0) translate(-50%, -50%) rotate(${angle.toFixed(2)}deg) scale(${currentScale.toFixed(3)})`;
+      }
+
+      if (auraRef.current) {
+        const auraScale = hoverMode === 'interactive' ? 1.24 : isPressed ? 0.9 : 1;
+        auraRef.current.style.transform = `translate3d(${auraX.toFixed(2)}px, ${auraY.toFixed(2)}px, 0) translate(-50%, -50%) scale(${auraScale})`;
+      }
+
+      // Pause rAF completely once settled so idle cursor burns 0 CPU/GPU
+      if (!isSettled) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
+    const supportsRawUpdate = 'onpointerrawupdate' in window;
+    if (supportsRawUpdate) {
+      window.addEventListener('pointerrawupdate', onPointerRawUpdate as EventListener, {
+        passive: true,
+        capture: true,
+      });
+    }
     window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true, capture: true });
     window.addEventListener('pointerup', onPointerUpOrCancel, { passive: true, capture: true });
     window.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true, capture: true });
     window.addEventListener('blur', clearAllTouchContacts);
     document.addEventListener('mouseleave', onPointerLeave);
-    rafId = requestAnimationFrame(tick);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopLoop();
+      if (supportsRawUpdate) {
+        window.removeEventListener('pointerrawupdate', onPointerRawUpdate as EventListener, {
+          capture: true,
+        });
+      }
       window.removeEventListener('pointermove', onPointerMove, { capture: true });
       window.removeEventListener('pointerdown', onPointerDown, { capture: true });
       window.removeEventListener('pointerup', onPointerUpOrCancel, { capture: true });
@@ -597,16 +658,26 @@ export const MouseCursorOverlay: React.FC<MouseCursorOverlayProps> = ({
     >
       {isFinePointer && (
         <>
+          {/* Overlay Animation 1: Smooth Ambient Theme Glow Aura */}
           <div ref={auraRef} className="cursor-aura-overlay" />
+
+          {/* Overlay Animation 2: Bespoke Theme Cursor Ring */}
           <div ref={ringRef} className={`cursor-halftone-ring variant-${cursorVariant}`}>
-            {renderCursorRingSvg(cursorVariant, dots)}
+            {ringSvg}
           </div>
+
+          {/* Exact Precision Centre Point */}
           <div ref={centerRef} className={`cursor-center-dot variant-${cursorVariant}`} />
+
+          {/* Mouse Click Pulse Ripples */}
           <div ref={rippleLayerRef} className="cursor-ripple-layer" />
         </>
       )}
 
+      {/* Touch EFX Layer for non-mouse & hybrid touch/pen users */}
       <div ref={touchLayerRef} className="touch-efx-layer" />
     </div>
   );
-};
+});
+
+MouseCursorOverlay.displayName = 'MouseCursorOverlay';

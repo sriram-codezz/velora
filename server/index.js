@@ -97,8 +97,17 @@ os.close(master)
 sys.exit(proc.wait())
 `;
 
+const C_STDIO_UNBUF_SHIM = `#include <stdio.h>
+
+__attribute__((constructor))
+static void _velora_unbuffer_stdio(void) {
+  setvbuf(stdout, NULL, _IONBF, 0);
+  setvbuf(stderr, NULL, _IONBF, 0);
+}
+`;
+
 function getCodeHash(lang, code) {
-  return createHash('sha256').update(`${lang}:${code}`).digest('hex').slice(0, 24);
+  return createHash('sha256').update(`v2-unbuf:${lang}:${code}`).digest('hex').slice(0, 24);
 }
 
 async function getCachedBinary(hash) {
@@ -498,11 +507,15 @@ async function prepareExecution(lang, code) {
       const cacheDir = path.join(BIN_CACHE_ROOT, hash);
       await mkdir(cacheDir, { recursive: true });
       await writeFile(path.join(cacheDir, sourceName), code, 'utf8');
+      if (lang === 'c' || lang === 'cpp') {
+        const shimName = lang === 'c' ? '_velora_stdio_unbuf.c' : '_velora_stdio_unbuf.cpp';
+        await writeFile(path.join(cacheDir, shimName), C_STDIO_UNBUF_SHIM, 'utf8');
+      }
       const compileRes =
         lang === 'c'
-          ? await runProcess('gcc', ['-O0', '-Wall', sourceName, '-o', 'main', '-lm'], { cwd: cacheDir })
+          ? await runProcess('gcc', ['-O0', '-Wall', sourceName, '_velora_stdio_unbuf.c', '-o', 'main', '-lm'], { cwd: cacheDir })
           : lang === 'cpp'
-          ? await runProcess('g++', ['-std=c++17', '-O0', '-Wall', sourceName, '-o', 'main'], { cwd: cacheDir })
+          ? await runProcess('g++', ['-std=c++17', '-O0', '-Wall', sourceName, '_velora_stdio_unbuf.cpp', '-o', 'main'], { cwd: cacheDir })
           : await runProcess('javac', [sourceName], { cwd: cacheDir });
 
       if (compileRes.exitCode !== 0) {
@@ -1134,7 +1147,8 @@ app.post('/api/execute', async (req, res) => {
         const cacheDir = path.join(BIN_CACHE_ROOT, hash);
         await mkdir(cacheDir, { recursive: true });
         await writeFile(path.join(cacheDir, sourceName), code, 'utf8');
-        compileResult = await runProcess('gcc', ['-O0', '-Wall', sourceName, '-o', 'main', '-lm'], { cwd: cacheDir });
+        await writeFile(path.join(cacheDir, '_velora_stdio_unbuf.c'), C_STDIO_UNBUF_SHIM, 'utf8');
+        compileResult = await runProcess('gcc', ['-O0', '-Wall', sourceName, '_velora_stdio_unbuf.c', '-o', 'main', '-lm'], { cwd: cacheDir });
         if (compileResult.exitCode !== 0) {
           await rm(cacheDir, { recursive: true, force: true }).catch(() => {});
           return res.json({
@@ -1165,7 +1179,8 @@ app.post('/api/execute', async (req, res) => {
         const cacheDir = path.join(BIN_CACHE_ROOT, hash);
         await mkdir(cacheDir, { recursive: true });
         await writeFile(path.join(cacheDir, sourceName), code, 'utf8');
-        compileResult = await runProcess('g++', ['-std=c++17', '-O0', '-Wall', sourceName, '-o', 'main'], { cwd: cacheDir });
+        await writeFile(path.join(cacheDir, '_velora_stdio_unbuf.cpp'), C_STDIO_UNBUF_SHIM, 'utf8');
+        compileResult = await runProcess('g++', ['-std=c++17', '-O0', '-Wall', sourceName, '_velora_stdio_unbuf.cpp', '-o', 'main'], { cwd: cacheDir });
         if (compileResult.exitCode !== 0) {
           await rm(cacheDir, { recursive: true, force: true }).catch(() => {});
           return res.json({

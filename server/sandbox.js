@@ -6,11 +6,20 @@ const HOT_POOL_SANDBOX = 'velora-hot-pool-v2';
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const SANDBOX_TTL_MS = 300_000; // 5 min idle timeout, extended dynamically on reuse
 
+const C_STDIO_UNBUF_SHIM = `#include <stdio.h>
+
+__attribute__((constructor))
+static void _velora_unbuffer_stdio(void) {
+  setvbuf(stdout, NULL, _IONBF, 0);
+  setvbuf(stderr, NULL, _IONBF, 0);
+}
+`;
+
 const SANDBOX_SPECS = {
   c: {
     fileName: 'main.c',
     compileCmd: (fileName, outBin) =>
-      `gcc -pipe -O0 -Wall ${shellQuote(fileName)} -lm -o ${shellQuote(outBin)}`,
+      `gcc -pipe -O0 -Wall ${shellQuote(fileName)} /tmp/_velora_stdio_unbuf.c -lm -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     requiresToolchainSnapshot: true,
     compiled: true,
@@ -18,7 +27,7 @@ const SANDBOX_SPECS = {
   cpp: {
     fileName: 'main.cpp',
     compileCmd: (fileName, outBin) =>
-      `g++ -pipe -std=c++17 -O0 -Wall ${shellQuote(fileName)} -o ${shellQuote(outBin)}`,
+      `g++ -pipe -std=c++17 -O0 -Wall ${shellQuote(fileName)} /tmp/_velora_stdio_unbuf.cpp -o ${shellQuote(outBin)}`,
     runCmd: (_fileName, _code, _extract, outBin) => [outBin],
     requiresToolchainSnapshot: true,
     compiled: true,
@@ -519,6 +528,8 @@ async function ensureSandboxBootstrapped(sandbox) {
   await sandbox.writeFiles([
     { path: '/tmp/_velora_pty_bridge.py', content: Buffer.from(SANDBOX_PTY_BRIDGE_PY, 'utf8') },
     { path: '/tmp/_velora_pty_tail.py', content: Buffer.from(SANDBOX_PTY_TAIL_PY, 'utf8') },
+    { path: '/tmp/_velora_stdio_unbuf.c', content: Buffer.from(C_STDIO_UNBUF_SHIM, 'utf8') },
+    { path: '/tmp/_velora_stdio_unbuf.cpp', content: Buffer.from(C_STDIO_UNBUF_SHIM, 'utf8') },
   ]);
   await sandbox.runCommand({
     cmd: 'mkdir',
@@ -593,7 +604,7 @@ async function resolveSpecPayload({ language, code, extractJavaClassName }) {
       ? spec.fileName(code, extractJavaClassName)
       : spec.fileName;
 
-  const codeHash = createHash('sha256').update(`${lang}:${code}`).digest('hex').slice(0, 20);
+  const codeHash = createHash('sha256').update(`v2-unbuf:${lang}:${code}`).digest('hex').slice(0, 20);
   const cachedBinPath = spec.compiled
     ? `/tmp/velora-bin-cache/${lang}_${codeHash}${spec.binExt || ''}`
     : null;

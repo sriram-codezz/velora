@@ -796,22 +796,35 @@ export function App() {
     setIsDraggingSplit(true);
     const rect = el.getBoundingClientRect();
     const vertical = isMobileViewport;
+    let rafId = 0;
+    let nextPct = splitPercent;
 
     const onMove = (ev: PointerEvent) => {
       const pct = vertical
         ? ((ev.clientY - rect.top) / rect.height) * 100
         : ((ev.clientX - rect.left) / rect.width) * 100;
-      setSplitPercent(Math.min(76, Math.max(24, pct)));
+      nextPct = Math.min(76, Math.max(24, pct));
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          setSplitPercent(nextPct);
+        });
+      }
     };
 
     const onUp = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      setSplitPercent(nextPct);
       setIsDraggingSplit(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   };
